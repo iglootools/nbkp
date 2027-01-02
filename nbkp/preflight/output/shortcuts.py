@@ -136,7 +136,7 @@ def shortcuts_for(
 
 def _is_folder_without_id(slug: SyncSlug, ctx: TroubleshootContext) -> bool:
     """Return whether the cloud folder of the sync *slug* never had an id."""
-    conflict = ctx.identity.folder_conflict(slug) if ctx.identity is not None else None
+    conflict = ctx.identity.service_conflict(slug) if ctx.identity is not None else None
     return conflict is not None and conflict.found.status is PlaceStatus.WITHOUT_ID
 
 

@@ -7,20 +7,34 @@ Only ids and sources decide: never what the files of a folder are.
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum, auto
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from nbkp.config import Config, RcloneSyncConfig, SyncEndpointSlug, SyncSlug, VolumeSlug
-from nbkp.identity.cloud import (
-    FolderLook,
-    destination_end,
-    folder_of,
-    source_end,
-    tell_together,
+from nbkp.config import (
+    Config,
+    RcloneSyncConfig,
+    RepositoryService,
+    SyncEndpointSlug,
+    SyncSlug,
+    VolumeSlug,
 )
+from nbkp.identity.cloud import FolderLook, folder_of
 from nbkp.identity.look import PlaceLook, VolumeLook
 from nbkp.identity.places import PlaceStatus
 from nbkp.identity.scope import Scope
-from nbkp.lockfile import CloudFolder, EndSlug, Lock
+from nbkp.identity.services import (
+    RepositoryLook,
+    ServiceLook,
+    destination_end,
+    source_end,
+    tell_all,
+)
+from nbkp.lockfile import (
+    CloudFolder,
+    EndSlug,
+    Lock,
+    Repository,
+    RepositoryId,
+)
 
 
 class SourcesStatus(StrEnum):
@@ -92,12 +106,21 @@ class Leftovers:
     volumes: tuple[VolumeSlug, ...] = ()
     endpoints: tuple[SyncEndpointSlug, ...] = ()
     folders: tuple[CloudFolder, ...] = ()
+    repositories: tuple[Repository, ...] = ()
     sources: Mapping[EndSlug, tuple[UUID, ...]] = field(default_factory=dict)
     """By destination, those that no sync copies there any more."""
 
     def __bool__(self) -> bool:
         """Return whether there is anything."""
-        return bool(self.volumes or self.endpoints or self.folders or self.sources)
+        return any(
+            (
+                self.volumes,
+                self.endpoints,
+                self.folders,
+                self.repositories,
+                self.sources,
+            ),
+        )
 
 
 def leftovers(config: Config, lock: Lock) -> Leftovers:
@@ -113,6 +136,14 @@ def leftovers(config: Config, lock: Lock) -> Leftovers:
             s for s in lock.sync_endpoints if s not in config.sync_endpoints
         ),
         folders=tuple(f for f in lock.cloud_folders if f not in used),
+        repositories=tuple(
+            repository
+            for repository in lock.repositories
+            if not isinstance(
+                config.services.get(repository.service),
+                RepositoryService,
+            )
+        ),
         sources={
             slug: gone
             for slug, current in sources_of(config, lock).items()
@@ -134,7 +165,10 @@ def prune(lock: Lock, left: Leftovers) -> Lock:
         place = lock.end(slug)
         kept = [i for i in place.sources if i not in gone] if place is not None else []
         lock = lock.with_sources(slug, kept)
-    return lock.without(left.volumes, [*left.endpoints, *left.folders])
+    return lock.without(
+        left.volumes,
+        [*left.endpoints, *left.folders, *left.repositories],
+    )
 
 
 class ChangeKind(StrEnum):
@@ -185,14 +219,14 @@ class LockUpdate:
     lock: Lock
     changes: tuple[LockChange, ...] = ()
     places: tuple[PlaceConflict, ...] = ()
-    folders: tuple[FolderLook, ...] = ()
-    """The cloud folders that cannot be recorded as they are, by sync."""
+    services: tuple[ServiceLook, ...] = ()
+    """What is on services and cannot be recorded as it is, by sync."""
     sources: tuple[SourceConflict, ...] = ()
 
     @property
     def has_conflicts(self) -> bool:
         """Return whether something is left that a person has to handle."""
-        return bool(self.places or self.folders or self.sources)
+        return bool(self.places or self.services or self.sources)
 
 
 def update(
@@ -200,7 +234,7 @@ def update(
     lock: Lock,
     looks: Sequence[VolumeLook],
     scope: Scope,
-    folders: Sequence[FolderLook] = (),
+    services: Sequence[ServiceLook] = (),
 ) -> LockUpdate:
     """
     Return *lock* with what was found on drives and services, without the conflicts.
@@ -216,13 +250,13 @@ def update(
             # The folders of another drive are not those of this one.
             if place.is_volume and is_refused:
                 break
-    for folder in tell_together(folders, config, lock):
-        result = _with_folder(result, folder, scope)
+    for found in tell_all(services, config, lock):
+        result = _with_service(result, found, scope)
     # What a mistake in the config copies there is not one of its sources.
-    refused = {look.folder for look in result.folders}
-    destinations: set[EndSlug] = {
+    refused = {look.end for look in result.services}
+    destinations = {
         *scope.endpoints,
-        *(folder_of(sync, config) for sync in scope.cloud_syncs),
+        *(destination_end(sync, config) for sync in scope.service_syncs),
     }
     for slug, current in sources_of(config, result.lock).items():
         if slug in destinations - refused and result.lock.end(slug) is not None:
@@ -230,26 +264,58 @@ def update(
     return result
 
 
-def _with_folder(result: LockUpdate, look: FolderLook, scope: Scope) -> LockUpdate:
-    found_id, locked = look.found.found_id, result.lock.end(look.folder)
+def _with_service(result: LockUpdate, look: ServiceLook, scope: Scope) -> LockUpdate:
+    found_id, locked_id = look.found.found_id, _id_of(result.lock, look)
     is_named = look.sync_slug in scope.named_syncs
     match look.found.status:
-        case _ if look.unshareable or found_id is None:
-            return replace(result, folders=(*result.folders, look))
+        case _ if look.is_mistake or found_id is None:
+            return replace(result, services=(*result.services, look))
         # Another sync that shares the folder may have been first.
-        case _ if locked is not None and locked.id == found_id:
+        case _ if locked_id == found_id:
             return result
         case PlaceStatus.NOT_LOCKED:
             kind = ChangeKind.ADDED
         case PlaceStatus.ANOTHER if is_named:
             kind = ChangeKind.ACCEPTED
         case _:
-            return replace(result, folders=(*result.folders, look))
+            return replace(result, services=(*result.services, look))
     return replace(
         result,
-        lock=result.lock.with_end(look.folder, found_id),
-        changes=(*result.changes, LockChange(kind, look.folder)),
+        lock=_with_id(result.lock, look),
+        changes=(*result.changes, LockChange(kind, look.end)),
     )
+
+
+def _id_of(lock: Lock, look: ServiceLook) -> UUID | RepositoryId | None:
+    """Return what *lock* has to compare with what *look* found."""
+    match look:
+        case RepositoryLook(end=end):
+            repository = lock.repositories.get(end)
+            return repository.repository_id if repository is not None else None
+        case FolderLook(folder=folder):
+            place = lock.end(folder)
+            return place.id if place is not None else None
+
+
+def _with_id(lock: Lock, look: ServiceLook) -> Lock:
+    match look:
+        case RepositoryLook(end=end, found=found) if found.found_id is not None:
+            # Two services can have one repository, which is then one place.
+            known = (
+                repository.id
+                for slug, repository in lock.repositories.items()
+                # Another one under the same name is still meant to be the same copy.
+                if repository.repository_id == found.found_id or slug == end
+            )
+            return lock.with_repository(
+                end,
+                next(known, None) or uuid4(),
+                found.found_id,
+            )
+        case FolderLook(folder=folder, found=found) if found.found_id is not None:
+            return lock.with_end(folder, found.found_id)
+        case _:
+            return lock
 
 
 def _with_place(
@@ -340,9 +406,21 @@ def forgotten(before: Lock, after: Lock) -> Forgotten:
         ),
         *((str(f), p, after.end(f)) for f, p in before.cloud_folders.items()),
     ]
+    repositories = [
+        (str(r), (p.repository_id, p.sources), after.repositories.get(r))
+        for r, p in before.repositories.items()
+    ]
     return Forgotten(
-        gone=tuple(str(slug) for slug, _, now in pairs if now is None),
-        changed=tuple(
-            str(slug) for slug, was, now in pairs if now is not None and now != was
+        gone=tuple(
+            str(slug) for slug, _, now in [*pairs, *repositories] if now is None
+        ),
+        changed=(
+            *(str(slug) for slug, was, now in pairs if now is not None and now != was),
+            # Its own id is made up again each time.
+            *(
+                slug
+                for slug, was, now in repositories
+                if now is not None and (now.repository_id, now.sources) != was
+            ),
         ),
     )

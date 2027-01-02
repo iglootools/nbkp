@@ -108,13 +108,13 @@ dst-local-bare ◄────────────────────�
 | `list-packages`, `copy-packages-to-drive` | [a command of your own](../config-reference.md#syncsslug--command-sync), for what nbkp has no sync for: here, it lists the packages installed on the server. Its result is then backed up like any other folder |
 | `drive-plugged-in`, `drive-missing`, `drive-wrong` | a drive that is there, one that is not, and another disk where a third belongs |
 
-<!-- BEGIN BACKUP GRAPH: demo (config: f514762c7ae7d719, by: iglootools-nbkp tutorial-graphs update) -->
+<!-- BEGIN BACKUP GRAPH: demo (config: 1f32aef4d4b94ebf, by: iglootools-nbkp tutorial-graphs update) -->
 
 ![The backup graph of demo](../images/backup-graphs/demo.svg)
 
 The same graph during a run:
 
-<https://github.com/user-attachments/assets/5c40e1b9-72cb-49e8-be17-cdaf82dd1536>
+<https://github.com/user-attachments/assets/8cd06b78-9e86-4375-ae42-f27afc4786b8>
 
 <!-- END BACKUP GRAPH: demo -->
 

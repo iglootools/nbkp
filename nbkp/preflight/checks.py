@@ -263,7 +263,7 @@ def check_all_syncs(
         credential_fn=credential_fn,
         run=run,
     )
-    # Only now, as the cloud folders are places too.
+    # Only now, as what is on services counts too.
     findings = identity.findings() if identity is not None else None
     observed_volume_statuses = _with_volumes_dropped_later(
         volume_statuses,
@@ -880,17 +880,17 @@ def _with_conflicts(
     findings: IdentityFindings | None,
     config: Config,
 ) -> dict[SyncSlug, ServiceDiagnostics]:
-    """Return *services* with what only all the cloud folders together tell."""
+    """Return *services* with what only all the places together tell."""
     return {
         slug: (
             replace(
                 diagnostics,
-                folder=findings.folder_conflict(slug) or diagnostics.folder,
+                look=findings.service_conflict(slug) or diagnostics.look,
                 has_source_conflict=(
                     findings.source_conflict_of(config.syncs[slug], config) is not None
                 ),
             )
-            if findings is not None and diagnostics.folder is not None
+            if findings is not None and diagnostics.look is not None
             else diagnostics
         )
         for slug, diagnostics in services.items()
@@ -945,7 +945,7 @@ def _check_service(
     return ServiceDiagnostics(
         answer=answer,
         missing_credentials=missing,
-        folder=identity.folder_found(sync, answer) if identity is not None else None,
+        look=identity.service_found(sync, answer) if identity is not None else None,
     )
 
 

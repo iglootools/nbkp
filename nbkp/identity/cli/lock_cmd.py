@@ -169,12 +169,11 @@ def _update_with_progress(
     request: LockRequest,
     credential_fn: CredentialFn,
 ) -> LockResult:
-    """Look at the cloud folders with a bar, as each takes a few seconds."""
-    cloud_syncs = request.scope.cloud_syncs
-    with StepProgressBar(len(cloud_syncs)) as bar:
+    """Look at the services with a bar, as each takes a few seconds."""
+    with StepProgressBar(len(request.scope.service_syncs)) as bar:
         return update(
             credential_fn=asked_off_screen(credential_fn, cfg.credential_provider, bar),
-            on_folder=lambda slug: bar.on_start(f"Looking at the folder of {slug}..."),
+            on_service=lambda slug: bar.on_start(f"Asking the service of {slug}..."),
         )
 
 

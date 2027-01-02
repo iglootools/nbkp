@@ -31,11 +31,11 @@ class PlaceStatus(StrEnum):
 
 
 @dataclass(frozen=True)
-class FoundPlace:
-    """What the sentinels of a place say of it."""
+class FoundPlace[Id = UUID]:
+    """What a place says of itself."""
 
     status: PlaceStatus
-    found_id: UUID | None = None
+    found_id: Id | None = None
     other_name: str | None = None
     """The one that has this id already, for ``OF_ANOTHER_NAME``."""
 
@@ -71,7 +71,12 @@ def identify(
             return FoundPlace(PlaceStatus.TWO_IDS)
 
 
-def _status(locked: UUID | None, found: UUID, other: str | None) -> PlaceStatus:
+def compare_id[Id](found: Id, locked: Id | None) -> FoundPlace[Id]:
+    """Return which place has the id *found*, when its name has *locked* in the lock."""
+    return FoundPlace(_status(locked, found, None), found)
+
+
+def _status[Id](locked: Id | None, found: Id, other: str | None) -> PlaceStatus:
     if locked == found:
         return PlaceStatus.LOCKED
     elif other is not None:

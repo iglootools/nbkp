@@ -193,7 +193,7 @@ def check_service(
     timeout_seconds: int = _CHECK_SECONDS,
 ) -> ServiceAnswer:
     """
-    Return whether restic opens the repository that the config names by its id.
+    Return whether restic opens the repository of *sync*, and the id it has.
 
     The host that will run the sync asks.
 

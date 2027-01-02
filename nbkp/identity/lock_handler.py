@@ -1,12 +1,17 @@
 """Keeping ``nbkp.lock`` in line with the config and the drives."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from nbkp.config import Config, RcloneSyncConfig, SyncSlug
+from nbkp.config import (
+    Config,
+    RcloneSyncConfig,
+    RepositorySyncConfig,
+    SyncSlug,
+    VolumeSlug,
+)
 from nbkp.credentials import CredentialError, CredentialFn
-from nbkp.identity.cloud import FolderLook, tell_folder
 from nbkp.identity.lock_update import (
     Forgotten,
     Leftovers,
@@ -16,13 +21,20 @@ from nbkp.identity.lock_update import (
     prune,
     update,
 )
-from nbkp.identity.look import AWAY, Surroundings, VolumeLook, look_at_volumes
+from nbkp.identity.look import (
+    AWAY,
+    Surroundings,
+    VolumeLook,
+    VolumeLookKind,
+    look_at_volumes,
+)
 from nbkp.identity.scope import Scope
+from nbkp.identity.services import ServiceLook, tell_service
 from nbkp.lockfile import Lock, read_lock_file, write_lock_file
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
+from nbkp.syncengine.engines import check_service
 from nbkp.syncengine.host import host_volume
-from nbkp.syncengine.rclone.check import check_service
 from nbkp.syncengine.rclone.mega import MegaReachability
 from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer, ServiceState
 
@@ -39,12 +51,12 @@ class LockRequest:
 
 
 @dataclass(frozen=True)
-class FolderAnswer:
-    """What the service of a cloud sync said."""
+class ServiceResult:
+    """What the service of a sync said."""
 
     sync_slug: SyncSlug
-    look: FolderLook | None = None
-    """Which folder it has, if its service said it."""
+    look: ServiceLook | None = None
+    """Which place it has there, if its service said it."""
     answer: ServiceAnswer = SERVICE_READY
     credential_error: CredentialError | None = None
 
@@ -59,7 +71,7 @@ class LockResult:
     """What was found, and what the lock became."""
 
     looks: tuple[VolumeLook, ...]
-    folders: tuple[FolderAnswer, ...]
+    services: tuple[ServiceResult, ...]
     update: LockUpdate
     forgotten: Forgotten
     """What a reset no longer has of the former lock."""
@@ -81,7 +93,7 @@ class LockResult:
         """Return whether nothing is left that a person has to handle."""
         return not (
             self.refused
-            or any(folder.is_refused for folder in self.folders)
+            or any(service.is_refused for service in self.services)
             or self.update.has_conflicts
         )
 
@@ -114,11 +126,11 @@ def update_lock(
     resolved: ResolvedEndpoints,
     *,
     credential_fn: CredentialFn,
-    on_folder: Callable[[SyncSlug], None] = lambda _: None,
+    on_service: Callable[[SyncSlug], None] = lambda _: None,
     run: VolumeCommandRunner = run_on_volume,
 ) -> LockResult:
     """
-    Record what is on drives and in cloud folders, apart from what conflicts.
+    Record what is on drives and on services, apart from what conflicts.
 
     The drives must be mounted, with their paths in *config*. Raises
     :class:`~nbkp.lockfile.LockFileError`.
@@ -127,52 +139,73 @@ def update_lock(
     lock = Lock() if request.is_reset else former
     around = Surroundings(config, resolved, request.scope, lock, run=run)
     looks = list(look_at_volumes(around))
-    folders = _look_at_folders(around, credential_fn, on_folder)
-    found = [folder.look for folder in folders if folder.look is not None]
+    services = _look_at_services(around, looks, credential_fn, on_service)
+    found = [service.look for service in services if service.look is not None]
     done = update(config, lock, looks, request.scope, found)
     if done.lock != former and not request.dry_run:
         write_lock_file(request.lock_file, done.lock)
     lost = forgotten(former, done.lock) if request.is_reset else Forgotten((), ())
-    conflicts = {look.sync_slug: look for look in done.folders}
+    conflicts = {look.sync_slug: look for look in done.services}
     return LockResult(
         tuple(looks),
         tuple(
-            replace(folder, look=conflicts.get(folder.sync_slug, folder.look))
-            for folder in folders
+            replace(service, look=conflicts.get(service.sync_slug, service.look))
+            for service in services
         ),
         done,
         lost,
     )
 
 
-def _look_at_folders(
+def _look_at_services(
     around: Surroundings,
+    looks: Sequence[VolumeLook],
     credential_fn: CredentialFn,
     on_start: Callable[[SyncSlug], None],
-) -> list[FolderAnswer]:
-    """Return what is in the folder of each cloud sync, in turn."""
+) -> list[ServiceResult]:
+    """Return what each sync has on its service, in turn."""
     mega = MegaReachability()
-    done: list[FolderAnswer] = []
-    for sync in around.scope.cloud_syncs:
+    there = {look.volume_slug for look in looks if look.kind is VolumeLookKind.READY}
+    done: list[ServiceResult] = []
+    for sync in around.scope.service_syncs:
         on_start(sync.slug)
-        before = [folder.look for folder in done if folder.look is not None]
-        done.append(_look_at_folder(sync, before, around, credential_fn, mega))
+        if _is_away(sync, around, there):
+            away = ServiceAnswer(ServiceState.NO_ANSWER)
+            done.append(ServiceResult(sync.slug, answer=away))
+        else:
+            before = [result.look for result in done if result.look is not None]
+            done.append(_look_at_service(sync, before, around, credential_fn, mega))
     return done
 
 
-def _look_at_folder(
-    sync: RcloneSyncConfig,
-    before: Sequence[FolderLook],
+def _is_away(
+    sync: RcloneSyncConfig | RepositorySyncConfig,
+    around: Surroundings,
+    there: Collection[VolumeSlug],
+) -> bool:
+    """Return whether the host of *sync*, or the drive of its repository, is away."""
+    config = around.config
+    endpoint = (
+        config.destination_endpoint(sync)
+        if isinstance(sync, RepositorySyncConfig)
+        else None
+    )
+    return location_excluded(host_volume(sync, config), around.resolved) or (
+        endpoint is not None and endpoint.volume not in there
+    )
+
+
+def _look_at_service(
+    sync: RcloneSyncConfig | RepositorySyncConfig,
+    before: Sequence[ServiceLook],
     around: Surroundings,
     credential_fn: CredentialFn,
     mega: MegaReachability,
-) -> FolderAnswer:
+) -> ServiceResult:
     config = around.config
-    if location_excluded(host_volume(sync, config), around.resolved):
-        return FolderAnswer(sync.slug, answer=ServiceAnswer(ServiceState.NO_ANSWER))
     try:
         answer = check_service(
-            sync,
+            config.syncs[sync.slug],
             config,
             around.resolved,
             credential_fn=credential_fn,
@@ -180,10 +213,6 @@ def _look_at_folder(
             mega=mega,
         )
     except CredentialError as e:
-        return FolderAnswer(sync.slug, credential_error=e)
-    look = (
-        tell_folder(sync, [answer.sentinel], before, config, around.lock)
-        if answer.sentinel is not None
-        else None
-    )
-    return FolderAnswer(sync.slug, look, answer)
+        return ServiceResult(sync.slug, credential_error=e)
+    look = tell_service(sync, answer, before, config, around.lock)
+    return ServiceResult(sync.slug, look, answer)

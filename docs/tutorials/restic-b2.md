@@ -50,13 +50,13 @@ copy in your system's keyring:
 There is no salt to make up: restic generates its own, and keeps it in the
 repository.
 
-<!-- BEGIN BACKUP GRAPH: documents-to-b2 (config: 0d10b25a9c2f3fde, by: iglootools-nbkp tutorial-graphs update) -->
+<!-- BEGIN BACKUP GRAPH: documents-to-b2 (config: ff8837ab25037dee, by: iglootools-nbkp tutorial-graphs update) -->
 
 ![The backup graph of documents-to-b2](../images/backup-graphs/documents-to-b2.svg)
 
 The same graph during a run:
 
-<https://github.com/user-attachments/assets/487bca4e-e697-44a4-bf87-00b9e4a6e617>
+<https://github.com/user-attachments/assets/a02da8e5-623c-49d0-b848-4f57f8832b8d>
 
 <!-- END BACKUP GRAPH: documents-to-b2 -->
 
@@ -149,14 +149,12 @@ curl -fsSL --remote-name-all --output-dir ~/.config/nbkp \
 folder.
 
 In `syncs.yaml`, put your endpoint and the name of your bucket in `repository`.
-Leave `repository-id` as it is until step 7. The other lines name the secrets,
-and never hold them:
+The other lines name the secrets, and never hold them:
 
 ```yaml
 b2-documents:
   type: restic
   repository: s3:https://s3.us-west-004.backblazeb2.com/my-bucket/documents
-  repository-id: "90af9a3fe7" # yours comes in step 7
   credential-id: documents-restic # restic gets it as RESTIC_PASSWORD
   credentials:
     AWS_ACCESS_KEY_ID: b2-key-id
@@ -211,18 +209,12 @@ irrecoverably lost.
 ```
 
 nbkp gave restic the password from your keyring, so restic did not ask for it.
-**Write the id it printed**, here `90af9a3fe7`, in the service in `syncs.yaml`:
 
-```yaml
-  repository-id: "90af9a3fe7"
-```
+The first run records the id of the repository in `nbkp.lock` too. So if the
+address ever leads to another one, the sync stops and says so, instead of
+starting a second history there.
 
-nbkp compares it with the repository at the address before each backup. So if
-the address ever leads to another repository, the sync stops and says so,
-instead of starting a second history there. Keep the quotes: some ids look like
-numbers.
-
-Then check everything, without copying anything:
+Check everything, without copying anything:
 
 ```bash
 nbkp preflight check

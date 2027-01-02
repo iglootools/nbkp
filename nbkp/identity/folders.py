@@ -7,9 +7,10 @@ from uuid import uuid4
 
 from nbkp.config import Config, RcloneSyncConfig, SyncSlug
 from nbkp.credentials import CredentialError, CredentialFn
-from nbkp.identity.cloud import FolderLook, destination_end, folder_of, tell_folder
+from nbkp.identity.cloud import FolderLook, folder_of, tell_folder
 from nbkp.identity.places import PlaceStatus, identify
 from nbkp.identity.scope import Scope
+from nbkp.identity.services import destination_end
 from nbkp.lockfile import Lock
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded

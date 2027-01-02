@@ -5,8 +5,7 @@ Whether the places that the syncs use are those of the lock, as errors of prefli
 the volumes and sync endpoints here, which stop the syncs that use these and no other.
 """
 
-from nbkp.config import RcloneSyncConfig, SyncConfig
-from nbkp.identity.cloud import FolderLook, tell_folder
+from nbkp.config import SyncConfig
 from nbkp.identity.findings import IdentityFindings, VolumeProblem, volume_problem
 from nbkp.identity.lock_update import update
 from nbkp.identity.look import (
@@ -15,6 +14,7 @@ from nbkp.identity.look import (
     VolumeLookKind,
     look_at_volume,
 )
+from nbkp.identity.services import ServiceLook, tell_service
 from nbkp.preflight.status.endpoint import (
     DestinationEndpointErrorKind,
     DestinationEndpointStatus,
@@ -28,7 +28,7 @@ from nbkp.syncengine.service import ServiceAnswer
 
 class IdentityChecks:
     """
-    The looks at the volumes and cloud folders of a run, one after the other.
+    The looks at the volumes and services of a run, one after the other.
 
     Mutable by necessity: what one volume is tells that another one is not it.
     """
@@ -38,7 +38,7 @@ class IdentityChecks:
         self._around = around
         self._dry_run = dry_run
         self._looks: list[VolumeLook] = []
-        self._folders: list[FolderLook] = []
+        self._services: list[ServiceLook] = []
 
     def identified(self, status: VolumeStatus) -> VolumeStatus:
         """Return *status* with the errors of its id, if the volume is there."""
@@ -56,22 +56,21 @@ class IdentityChecks:
             case _:
                 return status
 
-    def folder_found(
+    def service_found(
         self,
         sync: SyncConfig,
         answer: ServiceAnswer,
-    ) -> FolderLook | None:
-        """Return which cloud folder *sync* has, if its service said it in *answer*."""
-        if not isinstance(sync, RcloneSyncConfig) or answer.sentinel is None:
-            return None
-        look = tell_folder(
+    ) -> ServiceLook | None:
+        """Return what *sync* has on its service, if that one said it in *answer*."""
+        look = tell_service(
             sync,
-            [answer.sentinel],
-            self._folders,
+            answer,
+            self._services,
             self._around.config,
             self._around.lock,
         )
-        self._folders.append(look)
+        if look is not None:
+            self._services.append(look)
         return look
 
     def findings(self) -> IdentityFindings:
@@ -83,7 +82,7 @@ class IdentityChecks:
         )
         return IdentityFindings(
             tuple(self._looks),
-            update(config, lock, self._looks, scope, self._folders),
+            update(config, lock, self._looks, scope, self._services),
         )
 
 

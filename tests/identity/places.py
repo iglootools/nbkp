@@ -37,6 +37,7 @@ class PlacesSetup:
         self.run: VolumeCommandRunner = run_shell
         self.rsync = FakeRsync()
         self.write_config = True
+        self.environ: dict[str, str] = {}
         for name in ("docs", "photos"):
             (root / "laptop" / name).mkdir(parents=True)
             (root / "laptop" / name / "a").touch()
@@ -87,7 +88,7 @@ class PlacesSetup:
         return runner.invoke(
             app,
             [*command.split(), "-c", str(self.config_dir), *args],
-            obj=fake_runtime(run=self.run, rsync=self.rsync),
+            obj=fake_runtime(run=self.run, rsync=self.rsync, environ=self.environ),
         )
 
     def statuses(self) -> dict[str, str]:

@@ -9,7 +9,6 @@ from rich.text import Text
 
 from nbkp.config import Config, LocalVolume, RemoteVolume, SyncSlug
 from nbkp.kebab import kebab
-from nbkp.preflight import SyncErrorKind
 from nbkp.preflight.output import format_problems
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.snapshotengine.common import destination_volume
@@ -126,12 +125,7 @@ _FAILED_OUTPUT_LINES = 5
 
 
 def _skip_reason(r: SyncResult) -> str:
-    # Of that error, the service only said an id.
-    if SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED in r.preflight_errors:
-        introduction = "its id is "
-    else:
-        introduction = ""
-    said = f" ({introduction}{r.service_refusal})" if r.service_refusal else ""
+    said = f" ({r.service_refusal})" if r.service_refusal else ""
     problems = format_problems(r.preflight_errors) or "unknown"
     return f"Error: Sync not active: {problems}{said}"
 

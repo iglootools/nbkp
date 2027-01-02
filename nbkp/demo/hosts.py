@@ -5,7 +5,6 @@ The servers run as the user, and answer on the loopback interface alone, but for
 web port of Forgejo: the container publishes it, for nbkp to list the repositories.
 """
 
-import json
 import subprocess
 from collections.abc import Collection
 from pathlib import Path
@@ -92,14 +91,9 @@ def start_database_server(host: SshEndpoint) -> None:
 def create_restic_repository(
     host: SshEndpoint,
     repository: str = RESTIC_REPOSITORY,
-) -> str:
-    """
-    Create an empty restic repository on *host*, which nbkp never does.
-
-    Returns its id, which the config has to name.
-    """
-    created = _start(host, "restic.sh", [repository], secret=RESTIC_PASSWORD)
-    return str(json.loads(created)["id"])
+) -> None:
+    """Create an empty restic repository on *host*, which nbkp never does."""
+    _start(host, "restic.sh", [repository], secret=RESTIC_PASSWORD)
 
 
 def create_drives(host: SshEndpoint) -> DriveUuids:

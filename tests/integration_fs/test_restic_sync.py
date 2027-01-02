@@ -109,7 +109,6 @@ def _config(
     snapshots: bool = False,
     subdir: str = _SUBDIR,
     credentials: dict[str, str] | None = None,
-    repository_id: str | None = None,
 ) -> Config:
     return Config.model_validate(
         {
@@ -128,7 +127,6 @@ def _config(
                             if repository.startswith("/")
                             else {"repository": repository}
                         ),
-                        "repository-id": repository_id,
                         "credential-id": "p",
                         "credentials": credentials or {},
                     },
@@ -232,14 +230,12 @@ def _check(
     *,
     key: str | None = None,
     seconds: int = 15,
-    repository_id: str | None = None,
 ) -> ServiceAnswer:
     secrets = {**_SECRETS, "p": password, "key": key or ""}
     config = _config(
         tmp_path,
         repository,
         credentials=_KEYS if key is not None else None,
-        repository_id=repository_id,
     )
     return check_service(
         _SYNC,
@@ -475,30 +471,10 @@ def test_the_lock_of_a_killed_run_is_removed(
     assert not list(locks.iterdir())
 
 
-def test_the_repository_of_the_config_is_ready(tmp_path: Path, repository: str) -> None:
-    repository_id = _id_of(repository)
-    for written in (repository_id, repository_id[:10]):
-        answer = _check(tmp_path, repository, repository_id=written)
-        assert answer.state is ServiceState.READY
-
-
-@pytest.mark.parametrize(
-    ("written", "refusal"),
-    [
-        (None, RefusalKind.REPOSITORY_ID_NOT_WRITTEN),
-        ("0" * 10, RefusalKind.ANOTHER_REPOSITORY),
-    ],
-)
-def test_a_repository_that_the_config_does_not_name_is_told(
-    tmp_path: Path,
-    repository: str,
-    written: str | None,
-    refusal: RefusalKind,
-) -> None:
-    answer = _check(tmp_path, repository, repository_id=written)
-    assert answer.state is ServiceState.REPOSITORY_NOT_CONFIRMED
-    assert answer.refusal is refusal
-    assert answer.detail == _id_of(repository)
+def test_a_repository_that_opens_has_its_id(tmp_path: Path, repository: str) -> None:
+    answer = _check(tmp_path, repository)
+    assert answer.state is ServiceState.READY
+    assert answer.repository_id == _id_of(repository)
 
 
 def test_a_wrong_password_is_refused(tmp_path: Path, repository: str) -> None:
@@ -531,8 +507,7 @@ def test_a_repository_on_a_remote_of_rclone(
     result = _run(tmp_path, repository)
 
     assert result.returncode == 0, result.stdout
-    answer = _check(tmp_path, repository, repository_id=_id_of(repository))
-    assert answer.state is ServiceState.READY
+    assert _check(tmp_path, repository).repository_id == _id_of(repository)
     assert len(_files(repository)) == 1
 
 

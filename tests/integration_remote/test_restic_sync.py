@@ -108,11 +108,7 @@ def test_it_backs_up_there_and_forgets(
 
 @pytest.mark.parametrize(
     ("password", "refusal"),
-    [
-        # No test knows the id beforehand: that it was found proves that it opened.
-        (_PASSWORD, RefusalKind.REPOSITORY_ID_NOT_WRITTEN),
-        ("wrong", RefusalKind.WRONG_PASSWORD),
-    ],
+    [(_PASSWORD, RefusalKind.OTHER), ("wrong", RefusalKind.WRONG_PASSWORD)],
 )
 def test_the_password_is_tried_there(
     remote_base: str,
@@ -129,3 +125,4 @@ def test_the_password_is_tried_there(
         credential_fn=lambda _: SecretStr(password),
     )
     assert answer.refusal is refusal, answer.detail
+    assert (answer.repository_id is not None) is (password == _PASSWORD)

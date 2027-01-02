@@ -238,7 +238,7 @@ def _cloud_folder_conflicts_statuses(
                 (copy_of_another, SyncErrorKind.SERVICE_SOURCE_CONFLICT),
             )
         ),
-        folder_conflicts=tuple(
+        service_conflicts=tuple(
             FolderLook(
                 slug,
                 CloudFolder(ServiceSlug("photos-cloud"), slug),
