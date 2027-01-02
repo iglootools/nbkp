@@ -604,14 +604,14 @@ syncs:
   an export a folder of its own: whatever else is in there is deleted.
 - **An export can start from a part of its source**: with `source-subdir: photos/2024`,
   the service gets `<album>/...` and not `photos/2024/<album>/...`. Several exports can
-  each copy a part of one endpoint this way. When that directory is missing or empty,
+  each copy a part of one endpoint this way. When that directory is missing,
   the sync fails and deletes nothing.
 - **An export keeps no older versions.** Turn on versioning at the provider, or keep
   what a run replaces or deletes with
   `options: ["--backup-dir=my-remote:my-bucket-name/replaced"]`.
 - **An export reads the latest snapshot** of a source that has snapshots.
-- **An import fails when there is nothing to import**, rather than delete what it
-  imported before.
+- **An import of an empty folder deletes what was imported before.** On some storage,
+  such as S3, so does one with a wrong `path`: a folder that does not exist looks empty.
 - **An import cannot go into an endpoint with hard-link snapshots**: see
   [what to do instead](#which-syncs-can-write-into-snapshots).
 - **It runs on the host that holds the endpoint**, with that host's rclone and rclone

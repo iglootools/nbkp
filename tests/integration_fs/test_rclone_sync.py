@@ -224,19 +224,14 @@ def test_an_export_of_a_subdir_leaves_its_path_out(
     assert _tree(cloud) == ["a", "a/photo"]
 
 
-@pytest.mark.parametrize("exists", [True, False])
-def test_an_export_of_an_empty_or_missing_subdir_deletes_nothing(
+def test_an_export_of_a_missing_subdir_deletes_nothing(
     tmp_path: Path,
     cloud: Path,
     data: Path,
-    *,
-    exists: bool,
 ) -> None:
     cloud.mkdir(parents=True)
     (cloud / "precious").touch()
     (data / "beside").touch()
-    if exists:
-        (data / "albums" / "20 24").mkdir(parents=True)
 
     result = _run(tmp_path, _EXPORT_SUBDIR)
 
@@ -299,23 +294,25 @@ def test_a_symlink_comes_back_from_storage_that_has_none(
     assert (data / "link").readlink() == Path("a")
 
 
-@pytest.mark.parametrize("exists", [True, False])
-def test_an_import_of_nothing_deletes_nothing(
+@pytest.mark.parametrize("sync", [_EXPORT_SUBDIR, _IMPORT])
+def test_an_empty_source_is_matched_like_any_other(
     tmp_path: Path,
     cloud: Path,
     data: Path,
-    *,
-    exists: bool,
+    sync: RcloneSyncConfig,
 ) -> None:
-    if exists:
-        cloud.mkdir(parents=True)
-    (data / "precious").touch()
+    """A sentinel tells that a source is the right one, and not what is in it."""
+    exported = data / "albums" / "20 24"
+    source, destination = (cloud, data) if sync is _IMPORT else (exported, cloud)
+    for folder in (source, destination):
+        folder.mkdir(parents=True, exist_ok=True)
+    for name in (".nbkp-dst", "old"):
+        (destination / name).touch()
 
-    result = _run(tmp_path, _IMPORT)
+    result = _run(tmp_path, sync)
 
-    assert result.returncode != 0
-    assert "Nothing was found at cloud:bucket/a b" in result.stdout
-    assert _tree(data) == ["precious"]
+    assert result.returncode == 0, result.stdout
+    assert _tree(destination) == [".nbkp-dst"]
 
 
 def test_a_dry_run_changes_nothing(tmp_path: Path, cloud: Path, data: Path) -> None:
