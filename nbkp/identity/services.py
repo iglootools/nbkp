@@ -12,8 +12,8 @@ from nbkp.config import (
     Repository,
     RepositoryService,
     RepositorySyncConfig,
+    Server,
     ServiceSlug,
-    ServiceSource,
     SyncSlug,
 )
 from nbkp.identity.cloud import FolderLook, tell_folder, tell_together
@@ -43,7 +43,7 @@ class AddressLook:
     """Where a source is that only its address tells from another."""
 
     sync_slug: SyncSlug
-    end: ServiceSource | CloudFolder
+    end: Server | CloudFolder
     address: str
     locked_address: str | None
     """The one that the lock has, if it has one."""

@@ -17,7 +17,7 @@ from nbkp.config.protocol.ends import (
     OnService,
     PlaceSlug,
     Repository,
-    ServiceSource,
+    Server,
 )
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, ReferenceKind
 from nbkp.config.protocol.forge import ForgeSyncConfig
@@ -203,9 +203,9 @@ __all__ = [
     "RsyncOptions",
     "RsyncSyncConfig",
     "SecretFallback",
+    "Server",
     "Service",
     "ServiceSlug",
-    "ServiceSource",
     "ServiceSyncConfig",
     "SnapshotEngine",
     "SnapshotMode",

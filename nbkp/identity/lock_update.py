@@ -18,7 +18,7 @@ from nbkp.config import (
     RcloneSyncConfig,
     Repository,
     RepositoryService,
-    ServiceSource,
+    Server,
     SyncEndpointSlug,
     SyncSlug,
     VolumeSlug,
@@ -105,7 +105,7 @@ class Leftovers:
     volumes: tuple[VolumeSlug, ...] = ()
     endpoints: tuple[SyncEndpointSlug, ...] = ()
     folders: tuple[CloudFolder, ...] = ()
-    services: tuple[Repository | ServiceSource, ...] = ()
+    services: tuple[Repository | Server, ...] = ()
     git_servers: tuple[GitServer, ...] = ()
     sources: Mapping[EndSlug, tuple[UUID, ...]] = field(default_factory=dict)
     """By destination, those that no sync copies there any more."""
@@ -148,7 +148,7 @@ def leftovers(config: Config, lock: Lock) -> Leftovers:
             ),
             *(
                 source
-                for source in lock.service_sources
+                for source in lock.servers
                 if (service := config.services.get(source.service)) is None
                 or service.server is None
             ),
@@ -534,7 +534,7 @@ def forgotten(before: Lock, after: Lock) -> Forgotten:
             for s, p in before.sync_endpoints.items()
         ),
         *((str(f), p, after.end(f)) for f, p in before.cloud_folders.items()),
-        *((str(s), p, after.end(s)) for s, p in before.service_sources.items()),
+        *((str(s), p, after.end(s)) for s, p in before.servers.items()),
     ]
     repositories = [
         (str(r), (p.repository_id, p.sources), after.repositories.get(r))

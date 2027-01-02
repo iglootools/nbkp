@@ -3,7 +3,7 @@
 import re
 from itertools import zip_longest
 from pathlib import Path
-from typing import Annotated, Any, Literal, override
+from typing import Annotated, Any, ClassVar, Literal, get_args, override
 
 from pydantic import AfterValidator, Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
@@ -11,12 +11,19 @@ from pydantic_core import PydanticCustomError
 from nbkp.config.protocol.base import ConfigModel, is_raw_mapping, is_raw_sequence
 from nbkp.config.protocol.credentials import CredentialId, EnvVarName, SecretVariables
 from nbkp.config.protocol.database import DatabaseSyncConfig
+from nbkp.config.protocol.ends import Commands
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 from nbkp.config.protocol.forge import ForgeSyncConfig
 from nbkp.config.protocol.git import GitSyncConfig
 from nbkp.config.protocol.in_place_snapshots import InPlaceSnapshotSyncConfig
 from nbkp.config.protocol.rclone import RcloneSyncConfig
 from nbkp.config.protocol.restic import ResticSyncConfig
+from nbkp.config.protocol.routes import (
+    BETWEEN_SYNC_ENDPOINTS,
+    EndKind,
+    Route,
+    Unserviced,
+)
 from nbkp.config.protocol.slugs import SyncEndpointSlug
 from nbkp.config.protocol.sync_base import BaseSyncConfig, HostSyncConfig
 from nbkp.config.protocol.system_files import SystemFilters, every_preset
@@ -172,6 +179,8 @@ class RsyncSyncConfig(BaseSyncConfig):
     rule strings.
     """
 
+    routes: ClassVar = (BETWEEN_SYNC_ENDPOINTS,)
+
     type: Literal["rsync"] = Field(
         default="rsync",
         description=(
@@ -281,6 +290,13 @@ class CommandSyncConfig(HostSyncConfig):
     endpoints, and handles what surrounds it: availability, order, snapshots, reports.
     """
 
+    routes: ClassVar = (
+        Route(
+            (Unserviced.SYNC_ENDPOINT, Unserviced.NOTHING),
+            (Unserviced.SYNC_ENDPOINT, Unserviced.NOTHING),
+        ),
+    )
+
     type: Literal["command"] = Field(
         default="command",
         description="What moves the data: a command of yours",
@@ -354,6 +370,17 @@ class CommandSyncConfig(HostSyncConfig):
     def credential_ids(self) -> tuple[CredentialId, ...]:
         return tuple(dict.fromkeys(self.credentials.values()))
 
+    @property
+    @override
+    def unnamed_sources(self) -> tuple[Commands, ...]:
+        return (Commands(),)
+
+    @property
+    @override
+    def edits_in_place(self) -> bool:
+        """Return ``True``, as nobody knows what the command does."""
+        return True
+
     @model_validator(mode="after")
     def validate_endpoints(self) -> CommandSyncConfig:
         """Check the endpoints that are needed, and that no variable is given twice."""
@@ -395,3 +422,22 @@ SyncConfig = Annotated[
     Field(discriminator="type"),
 ]
 """Any sync, whichever engine moves its data."""
+
+
+def sync_models() -> tuple[type[BaseSyncConfig], ...]:
+    """Return the model of each type of sync."""
+    union, _ = get_args(SyncConfig)
+    return tuple(
+        model
+        for model in get_args(union)
+        if isinstance(model, type) and issubclass(model, BaseSyncConfig)
+    )
+
+
+def sync_types_between(source: EndKind, destination: EndKind) -> tuple[str, ...]:
+    """Return the types of sync that go from *source* to *destination*."""
+    return tuple(
+        str(engine.model_fields["type"].default)
+        for engine in sync_models()
+        if any(route.connects(source, destination) for route in engine.routes)
+    )

@@ -4,9 +4,10 @@ from typing import override
 
 from pydantic import Field
 
+from nbkp.config.protocol.ends import Repository
 from nbkp.config.protocol.slugs import ServiceSlug, SyncEndpointSlug
 from nbkp.config.protocol.subdir import Subdir
-from nbkp.config.protocol.sync_base import ServiceSyncConfig, SyncEnd
+from nbkp.config.protocol.sync_base import ServiceSyncConfig
 from nbkp.config.protocol.system_files import SystemFilters, every_preset
 
 REPOSITORY_DIR = "repository"
@@ -46,7 +47,7 @@ class RepositorySyncConfig(ServiceSyncConfig):
     def keeps_history(self) -> bool:
         return True
 
-    @property
     @override
-    def service_ends(self) -> tuple[SyncEnd, ...]:
-        return ("destination",)
+    def end_on(self, service: ServiceSlug) -> Repository:
+        """Return the repository that *service* is."""
+        return Repository(service)

@@ -14,6 +14,7 @@ what an existing one needs of a host. How the existing ones work is in
   - [Leave what a source holds to the user](#leave-what-a-source-holds-to-the-user)
   - [Reach data on a volume through a sync endpoint only](#reach-data-on-a-volume-through-a-sync-endpoint-only)
 - [Code](#code)
+  - [Have each engine say what it copies from and to](#have-each-engine-say-what-it-copies-from-and-to)
   - [Update every place a sync engine reaches](#update-every-place-a-sync-engine-reaches)
 - [Tests](#tests)
   - [Test an engine against the real tool, locally and over SSH](#test-an-engine-against-the-real-tool-locally-and-over-ssh)
@@ -94,6 +95,22 @@ repository that is reached with rclone.
 
 ## Code
 
+### Have each engine say what it copies from and to
+
+List the ways an engine goes in the `routes` of its config model: each is a kind
+of source and a kind of destination, a sync endpoint or a service by its `type`.
+When it uses only a part of a service, or has sources without a name in the
+config, override `end_on` or `unnamed_sources` too. Test for what the engine
+says, never for which engine it is, in the config, the order of the syncs and
+the lock.
+
+**Why:** an engine can learn a new way, such as restoring what it backs up. When
+other code knows that a service is only a destination, it refuses the new way,
+or orders and protects it wrongly without an error.
+
+**Checked by:** `test-unit`, for a model without `routes` and a service that no
+engine uses. That no other code knows it is judgement.
+
 ### Update every place a sync engine reaches
 
 Start with the first row, then run `iglootools repo checks lint types`: it fails
@@ -102,7 +119,7 @@ tests pass without any of them.
 
 | What | Where | When it is forgotten |
 |---|---|---|
-| The sync's config model, in the `SyncConfig` union | a module in `nbkp/config/protocol/`, and `sync.py` | |
+| The sync's config model with its `routes`, in the `SyncConfig` union | a module in `nbkp/config/protocol/`, and `sync.py` | |
 | The service it talks to, if any | `nbkp/config/protocol/service.py` | |
 | Running the tool | a package in `nbkp/syncengine/` | |
 | The programs, their oldest versions, the extra and the service check it needs | `nbkp/syncengine/engines.py` | `lint-types`, but **silent** for `required_extra` |

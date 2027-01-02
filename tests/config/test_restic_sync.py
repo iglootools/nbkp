@@ -149,8 +149,8 @@ def test_it_writes_to_a_service_only() -> None:
     raw = _raw({"destination": "copy"})
     raw["sync-endpoints"]["copy"] = {"volume": "here", "subdir": "copy"}
     kind, message = _problem(raw)
-    assert kind == ConfigValidationErrorKind.SYNC_WITHOUT_SERVICE
-    assert "destination has to be a service of type 'restic'" in message
+    assert kind == ConfigValidationErrorKind.UNSUPPORTED_ROUTE
+    assert "to service of type 'restic'" in message
 
 
 def _on_volume(
@@ -287,7 +287,7 @@ def test_a_repository_is_on_the_host_of_its_source() -> None:
 
 def test_it_needs_a_repository_and_not_another_service() -> None:
     kind, _ = _problem(_raw({"destination": "hub"}))
-    assert kind == ConfigValidationErrorKind.SERVICE_TYPE
+    assert kind == ConfigValidationErrorKind.UNSUPPORTED_ROUTE
 
 
 def test_a_subdir_is_shown_with_the_source() -> None:

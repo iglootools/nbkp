@@ -33,16 +33,8 @@ class BaseService(ConfigModel):
     """
     What every service has: something outside nbkp's volumes that holds data.
 
-    A sync has it as its source, its destination, or either, depending on the kind:
-
-    - **A forge** is a source, whose git repositories are mirrored: GitHub, GitLab or
-      Forgejo.
-    - **A remote of rclone** is either. Its files are copied as they are, such as those
-      of a Backblaze B2 bucket or of a Google Drive.
-    - **A backup repository** is a destination, to which each run adds a snapshot, such
-      as a restic repository. See ``RepositoryService``.
-    - **A database server** is a source, whose databases are dumped: PostgreSQL, MySQL
-      or MariaDB.
+    Whether a sync reads it or writes to it is for the engines to say: each has its own
+    ``routes``.
     """
 
     slug: Annotated[ServiceSlug, SLUG_RULE]
@@ -427,10 +419,14 @@ class ResticService(RepositoryService):
         return {**self.credentials, _REPOSITORY_PASSWORD: self.credential_id}
 
 
+DatabaseKind = Literal["postgresql", "mysql", "mariadb"]
+"""The database servers nbkp uses, as the `type` of a service names them."""
+
+
 class DatabaseService(BaseService):
     """A database server, and the user that may dump what is on it."""
 
-    type: Literal["postgresql", "mysql", "mariadb"] = Field(
+    type: DatabaseKind = Field(
         ...,
         description="The database, which decides the tools that dump it",
     )

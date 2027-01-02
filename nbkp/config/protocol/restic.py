@@ -1,7 +1,7 @@
 """The config models of a restic sync, and of which of its snapshots to keep."""
 
 import re
-from typing import Annotated, Literal, Self, override
+from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import AfterValidator, Field, model_validator
 
@@ -9,6 +9,7 @@ from nbkp.config.protocol.base import ConfigModel
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 from nbkp.config.protocol.repository import RepositorySyncConfig
 from nbkp.config.protocol.retention import PeriodCount, refuse_rules_of_other_tools
+from nbkp.config.protocol.routes import Route, Unserviced
 
 # One item for each option, so that no item can be taken for a path to back up.
 _OPTION = re.compile(r"--(?P<name>[a-z0-9][a-z0-9-]*)(=.*)?", re.DOTALL)
@@ -112,6 +113,8 @@ class ResticRetentionConfig(ConfigModel):
 class ResticSyncConfig(RepositorySyncConfig):
     """A sync that backs up a sync endpoint to an encrypted restic repository."""
 
+    routes: ClassVar = (Route((Unserviced.SYNC_ENDPOINT,), ("restic",)),)
+
     type: Literal["restic"] = Field(
         default="restic",
         description="What moves the data: restic",
@@ -140,8 +143,3 @@ class ResticSyncConfig(RepositorySyncConfig):
             ' `["--limit-upload=2048", "--compression=max"]`'
         ),
     )
-
-    @property
-    @override
-    def service_types(self) -> tuple[str, ...]:
-        return ("restic",)

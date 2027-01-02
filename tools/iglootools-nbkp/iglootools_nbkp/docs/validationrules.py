@@ -132,15 +132,10 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
             "No command sync or rclone import writes into hard-link snapshots"
         ),
         Kind.SHARED_SLUG: "No service has the name of a sync endpoint",
-        Kind.SERVICE_AT_WRONG_END: (
-            "A service is the source of a sync only where its type reads from one, and"
-            " the destination only where it writes to one"
+        Kind.UNSUPPORTED_ROUTE: (
+            "A sync goes from a kind of source to a kind of destination that its type"
+            " [connects](#what-each-type-of-sync-copies)"
         ),
-        Kind.SYNC_WITHOUT_SERVICE: (
-            "The source of a forge sync is a service, and so is the destination of a"
-            " restic sync"
-        ),
-        Kind.SERVICE_TYPE: "The service of a sync is of the type its engine uses",
         Kind.DERIVED_SYNC_TYPE: (
             "No sync has the type `in-place-snapshot`, which only nbkp uses"
         ),
@@ -194,9 +189,6 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
         ),
     },
     "rclone syncs": {
-        Kind.RCLONE_DIRECTION: (
-            "One end of the sync is a service, and the other a sync endpoint"
-        ),
         Kind.RCLONE_SUBDIR_OF_SERVICE: (
             "`source-subdir` is for a `source` that is a sync endpoint"
         ),

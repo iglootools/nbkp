@@ -14,8 +14,8 @@ from nbkp.config import (
     Repository,
     ResticService,
     ResticSyncConfig,
+    Server,
     ServiceSlug,
-    ServiceSource,
     SnapshotsConfig,
     SyncEndpoint,
     SyncEndpointSlug,
@@ -705,7 +705,7 @@ def _moved_database_statuses(
         service_conflicts=(
             AddressLook(
                 slug,
-                ServiceSource(ServiceSlug("shop-db")),
+                Server(ServiceSlug("shop-db")),
                 address="db2.example.com:5432",
                 locked_address="db.example.com:5432",
                 found=FoundPlace(PlaceStatus.ANOTHER),

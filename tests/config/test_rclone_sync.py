@@ -75,7 +75,7 @@ def test_it_exports_or_imports(sync: dict[str, Any]) -> None:
 )
 def test_one_end_is_a_service_and_the_other_is_not(sync: dict[str, Any]) -> None:
     kind, message = _problem(_raw(sync))
-    assert kind == ConfigValidationErrorKind.RCLONE_DIRECTION
+    assert kind == ConfigValidationErrorKind.UNSUPPORTED_ROUTE
     assert "'s0'" in message
 
 
@@ -148,8 +148,8 @@ def test_a_remote_is_only_a_name(remote: str) -> None:
 
 def test_the_service_must_be_of_the_syncs_type() -> None:
     kind, message = _problem(_raw({"source": "in", "destination": "hub"}))
-    assert kind == ConfigValidationErrorKind.SERVICE_TYPE
-    assert "'hub' has type 'github'" in message
+    assert kind == ConfigValidationErrorKind.UNSUPPORTED_ROUTE
+    assert "'hub' (service of type 'github')" in message
 
 
 @pytest.mark.parametrize(

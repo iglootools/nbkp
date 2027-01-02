@@ -3,12 +3,14 @@
 import re
 from dataclasses import dataclass
 from itertools import groupby
-from typing import Annotated, Literal, override
+from typing import Annotated, ClassVar, Literal, override
 
 from pydantic import AfterValidator, Field, model_validator
 
 from nbkp.config.protocol.credentials import CredentialId
+from nbkp.config.protocol.ends import GitServer
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
+from nbkp.config.protocol.routes import Route, Unserviced
 from nbkp.config.protocol.slugs import SyncEndpointSlug
 from nbkp.config.protocol.sync_base import HostSyncConfig
 
@@ -91,6 +93,13 @@ class GitSyncConfig(HostSyncConfig):
     It takes a list of URLs, or every repository below a source endpoint.
     """
 
+    routes: ClassVar = (
+        Route(
+            (Unserviced.SYNC_ENDPOINT, Unserviced.NOTHING),
+            (Unserviced.SYNC_ENDPOINT,),
+        ),
+    )
+
     type: Literal["git"] = Field(
         default="git",
         description="What moves the data: git",
@@ -153,6 +162,13 @@ class GitSyncConfig(HostSyncConfig):
     def urls(self) -> list[GitUrl]:
         """Return the parsed ``repositories``."""
         return [parse_git_url(url) for url in self.repositories]
+
+    @property
+    @override
+    def unnamed_sources(self) -> tuple[GitServer, ...]:
+        # The same server over https and ssh is one.
+        hosts = dict.fromkeys(url.host for url in self.urls)
+        return tuple(GitServer(host) for host in hosts)
 
     @property
     @override

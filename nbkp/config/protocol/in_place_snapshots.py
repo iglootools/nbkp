@@ -12,11 +12,12 @@ their own.
 
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal, override
+from typing import ClassVar, Literal, override
 
 from pydantic import Field
 
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
+from nbkp.config.protocol.routes import BETWEEN_SYNC_ENDPOINTS
 from nbkp.config.protocol.slugs import SyncEndpointSlug, SyncSlug, VolumeSlug
 from nbkp.config.protocol.subdir import Directory
 from nbkp.config.protocol.sync_base import BaseSyncConfig
@@ -74,6 +75,8 @@ class InPlaceSnapshotSyncConfig(BaseSyncConfig):
 
     It copies nothing: its destination is where the in-place snapshots are.
     """
+
+    routes: ClassVar = (BETWEEN_SYNC_ENDPOINTS,)
 
     slug: SyncSlug
     type: Literal["in-place-snapshot"] = "in-place-snapshot"

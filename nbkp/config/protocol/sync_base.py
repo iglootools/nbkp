@@ -1,15 +1,19 @@
 """What every sync has in common, whichever engine moves its data."""
 
-from typing import Annotated, Literal
+from typing import Annotated, ClassVar
 
 from pydantic import Field
 
 from nbkp.config.protocol.base import ConfigModel
 from nbkp.config.protocol.credentials import CredentialId
-from nbkp.config.protocol.slugs import SLUG_RULE, SyncEndSlug, SyncSlug
-
-type SyncEnd = Literal["source", "destination"]
-"""One of the two ends of a sync, as its field is called."""
+from nbkp.config.protocol.ends import EndSlug, OnService, Server
+from nbkp.config.protocol.routes import Route
+from nbkp.config.protocol.slugs import (
+    SLUG_RULE,
+    ServiceSlug,
+    SyncEndSlug,
+    SyncSlug,
+)
 
 
 class BaseSyncConfig(ConfigModel):
@@ -17,10 +21,13 @@ class BaseSyncConfig(ConfigModel):
     What every sync has, whichever engine moves its data.
 
     A sync goes from its source to its destination. Each is the slug of a sync endpoint,
-    or of a service where ``service_ends`` allows one. ``Config`` tells which it is, as
+    or of a service where ``routes`` has one. ``Config`` tells which it is, as
     only it has the sections they are in. An engine that reads or writes something else,
     such as a list of URLs, goes without that end.
     """
+
+    routes: ClassVar[tuple[Route, ...]]
+    """The ways the engine goes, and so which services it reads and writes."""
 
     slug: Annotated[SyncSlug, SLUG_RULE]
     source: SyncEndSlug | None = Field(
@@ -36,14 +43,23 @@ class BaseSyncConfig(ConfigModel):
     enabled: bool = Field(default=True, description="Whether this sync is active")
 
     @property
-    def service_ends(self) -> tuple[SyncEnd, ...]:
-        """Return the ends that may be a service, rather than a sync endpoint."""
-        return ()
-
-    @property
     def ends(self) -> tuple[SyncEndSlug, ...]:
         """Return the slugs of the ends this sync has, source first."""
         return tuple(s for s in (self.source, self.destination) if s is not None)
+
+    @property
+    def unnamed_sources(self) -> tuple[EndSlug, ...]:
+        """Return what the engine copies from when it has no ``source``."""
+        return ()
+
+    @property
+    def edits_in_place(self) -> bool:
+        """Return whether it can change a file that is there, rather than replace it."""
+        return False
+
+    def end_on(self, service: ServiceSlug) -> OnService:
+        """Return what the engine uses on *service*: all of it, unless it says more."""
+        return Server(service)
 
     @property
     def credential_ids(self) -> tuple[CredentialId, ...]:
@@ -81,13 +97,3 @@ class HostSyncConfig(BaseSyncConfig):
 
 class ServiceSyncConfig(HostSyncConfig):
     """What the syncs that can read or write a service have in common."""
-
-    @property
-    def service_types(self) -> tuple[str, ...]:
-        """Return the types its service may have."""
-        return ()
-
-    @property
-    def needs_service(self) -> bool:
-        """Return whether an end of ``service_ends`` must be a service."""
-        return True

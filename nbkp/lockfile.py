@@ -22,8 +22,8 @@ from nbkp.config import (
     OnService,
     PlaceSlug,
     Repository,
+    Server,
     ServiceSlug,
-    ServiceSource,
     SyncEndpointSlug,
     VolumeSlug,
 )
@@ -111,10 +111,10 @@ class Lock(BaseModel):
         }
 
     @property
-    def service_sources(self) -> dict[ServiceSource, LockedPlace]:
+    def servers(self) -> dict[Server, LockedPlace]:
         """Return every service that is a source as a whole, and has an entry."""
         return {
-            ServiceSource(service): entry
+            Server(service): entry
             for service, entry in self.services.items()
             if isinstance(entry, LockedPlace)
             and not isinstance(entry, LockedRepository)
@@ -134,8 +134,8 @@ class Lock(BaseModel):
                 return self.cloud_folders.get(slug)
             case Repository():
                 return self.repositories.get(slug)
-            case ServiceSource():
-                return self.service_sources.get(slug)
+            case Server():
+                return self.servers.get(slug)
             case GitServer(host):
                 return self.git_servers.get(host)
             case Commands():
@@ -210,11 +210,11 @@ class Lock(BaseModel):
 
     @property
     def _on_services(self) -> dict[OnService, LockedPlace]:
-        return {**self.cloud_folders, **self.repositories, **self.service_sources}
+        return {**self.cloud_folders, **self.repositories, **self.servers}
 
     def _with_place(self, slug: EndSlug, place: LockedPlace) -> Self:
         match slug:
-            case CloudFolder() | Repository() | ServiceSource():
+            case CloudFolder() | Repository() | Server():
                 ends = {**self._on_services, slug: place}
                 return self.model_copy(update={"services": _by_service(ends)})
             case GitServer(host):
