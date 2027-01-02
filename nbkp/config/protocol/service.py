@@ -297,11 +297,12 @@ class RepositoryService(BaseService):
     An encrypted backup repository, and the secrets that reach and open it.
 
     It holds snapshots, in a format that only the tool that made it can read. So what
-    makes a service a repository is that tool, restic, and not where the data is. These
-    are repositories:
+    makes a service a repository is that tool, restic or Borg 2, and not where the data
+    is. These are repositories:
 
     - ``s3:https://s3.us-west-004.backblazeb2.com/my-bucket/docs``, in a bucket
     - ``rest:https://backup.example.com/docs``, on a server of restic's own
+    - ``ssh://borg@backup.example.com/docs``, on a server that Borg reaches over SSH
     - one in a sync endpoint, so on a volume of the host that runs the sync
 
     The same bucket as a remote of rclone is not one, as it holds plain files. Neither
@@ -419,6 +420,75 @@ class ResticService(RepositoryService):
         return {**self.credentials, _REPOSITORY_PASSWORD: self.credential_id}
 
 
+def _check_borg_repository(repository: str) -> str:
+    # The password of a server, or the key of a bucket: `s3:<key>:<secret>@...`.
+    if re.search(
+        r"://[^/@]*:[^/@]*@|^(?!rclone:)[a-z0-9]+:[^/@]*:[^/@]*@",
+        repository,
+    ):
+        raise config_error(ConfigValidationErrorKind.BORG_URL_WITH_PASSWORD)
+    return repository
+
+
+def _check_borg_variables(variables: SecretVariables) -> SecretVariables:
+    """Return *variables*, unless one is for nbkp to set, or turns Borg elsewhere."""
+    for name in variables:
+        if name.startswith("BORG_"):
+            raise config_error(
+                ConfigValidationErrorKind.RESERVED_BORG_VARIABLE,
+                variable=name,
+            )
+    return variables
+
+
+class BorgService(RepositoryService):
+    """An encrypted Borg 2 repository, and the secrets that reach and open it."""
+
+    type: Literal["borg"] = Field(
+        ...,
+        description="An encrypted Borg 2 repository",
+    )
+    repository: (
+        Annotated[
+            RemoteRepository,
+            AfterValidator(_check_borg_repository),
+        ]
+        | None
+    ) = Field(
+        default=None,
+        description=(
+            "Address of the repository, as Borg's `--repo` takes it, such as"
+            " `ssh://me@nas.local//srv/borg`. For one in a directory of the host that"
+            " runs the sync, give `sync-endpoint` instead"
+        ),
+    )
+    credential_id: CredentialId = Field(
+        ...,
+        min_length=1,
+        description=(
+            "Id of the credential that holds the passphrase of the repository, as the"
+            " `credential-provider` stores it. **Keep a copy outside of this machine**:"
+            " without it, nobody can read the backup"
+        ),
+    )
+    credentials: Annotated[
+        SecretVariables,
+        AfterValidator(_check_borg_variables),
+    ] = Field(
+        default_factory=dict[str, CredentialId],
+        description=(
+            "Secrets that open the storage, as the environment variables that Borg, or"
+            " the rclone it starts, reads: `{VARIABLE: credential-id}`, such as"
+            " `{RCLONE_CONFIG_PASS: rclone}`"
+        ),
+    )
+
+    @property
+    @override
+    def secret_variables(self) -> dict[str, CredentialId]:
+        return {**self.credentials, "BORG_PASSPHRASE": self.credential_id}
+
+
 DatabaseKind = Literal["postgresql", "mysql", "mariadb"]
 """The database servers nbkp uses, as the `type` of a service names them."""
 
@@ -477,6 +547,7 @@ Service = Annotated[
     | ForgejoService
     | RcloneService
     | ResticService
+    | BorgService
     | DatabaseService,
     Field(discriminator="type"),
 ]

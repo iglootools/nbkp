@@ -214,8 +214,8 @@ If you need server-to-server replication:
   avoids: it is a kernel extension, and allowing one lowers the security of the
   Mac. Encrypted disk images do the same there.
 - Snapshots are for volumes only -- an rclone copy in cloud storage is the
-  latest one, unless the provider keeps versions itself. A restic repository has
-  its own snapshots.
+  latest one, unless the provider keeps versions itself. A restic or Borg
+  repository has its own snapshots.
 - Generated scripts (`nbkp sh`) handle rsync syncs only, with all their
   snapshots.
 - GitHub, GitLab and Forgejo backups hold the repositories, their LFS files and
@@ -291,10 +291,11 @@ for development setup, guidelines, and the documentation of the code.
 
 ## Related Projects
 
-nbkp runs rsync, git, rclone, restic and other tools, and leaves the copying to
-them. Other projects solve the same problem in another way, such as rsnapshot,
-Back In Time, BorgBackup and btrbk, or do part of nbkp's job for a single tool,
-such as resticprofile, autorestic and Backrest for restic.
+nbkp runs rsync, git, rclone, restic, Borg 2 (a beta) and other tools, and
+leaves the copying to them. Other projects solve the same problem in another
+way, such as rsnapshot, Back In Time, BorgBackup and btrbk, or do part of nbkp's
+job for a single tool, such as resticprofile, autorestic and Backrest for
+restic.
 
 [Related Projects](https://github.com/iglootools/nbkp/blob/main/docs/related-projects.md)
 describes each of them: the ones nbkp integrates and what it adds to them, the

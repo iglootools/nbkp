@@ -49,9 +49,9 @@ class RefusalKind(StrEnum):
     FILE_RENEWS_SIGN_IN = auto()
     """Its tool saves renewed sign-ins in it, which would be lost with the copy."""
     REPOSITORY_MISSING = auto()
-    """There is no restic repository at that address, or no longer."""
+    """There is no repository at that address, or no longer."""
     WRONG_PASSWORD = auto()
-    """The password does not open the restic repository."""
+    """The password does not open the repository."""
 
 
 @dataclass(frozen=True)

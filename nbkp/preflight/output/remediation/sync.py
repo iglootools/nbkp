@@ -8,6 +8,8 @@ from rich.padding import Padding
 from nbkp.config import (
     REPOSITORY_DIR,
     BaseSyncConfig,
+    BorgService,
+    BorgSyncConfig,
     CommandSyncConfig,
     CredentialId,
     DatabaseSyncConfig,
@@ -57,8 +59,6 @@ from nbkp.syncengine.rclone.engine import (
 from nbkp.syncengine.rclone.mega import reach_command
 from nbkp.syncengine.service import RefusalKind
 from nbkp.syncengine.versions import OutdatedProgram
-
-"""The characters of the id of a repository that ``restic init`` prints."""
 
 
 def format_sync_error_fix(
@@ -215,17 +215,19 @@ def _until_then() -> Padding:
 
 def _service_conflict_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
     """Return the fix for what *sync* has on its service, and is not what it was."""
+    problem = format_line(FIX, f"{service_conflict_message(ctx.identity, sync.slug)}.")
+    match sync:
+        case ResticSyncConfig():
+            versions, look = "snapshots", _restic_command(sync, ctx, "snapshots")
+        case BorgSyncConfig():
+            versions, look = "archives", _borg_command(sync, ctx, "repo-list")
+        case _:
+            return [problem]
     return [
-        format_line(FIX, f"{service_conflict_message(ctx.identity, sync.slug)}."),
-        *(
-            [
-                format_line(FIX, "Its snapshots tell which repository it is:"),
-                *_mount_first(sync, ctx),
-                format_command(_restic_command(sync, ctx, "snapshots")),
-            ]
-            if isinstance(sync, ResticSyncConfig)
-            else []
-        ),
+        problem,
+        format_line(FIX, f"Its {versions} tell which repository it is:"),
+        *_mount_first(sync, ctx),
+        format_command(look),
     ]
 
 
@@ -268,8 +270,9 @@ def _local_folder_fix(sync: BaseSyncConfig, folder: str) -> Lines:
                 ),
                 format_line(
                     STEP,
-                    "For an encrypted copy, back up to a restic service that has a"
-                    " `sync-endpoint`, or use a sync endpoint on an encrypted volume.",
+                    "For an encrypted copy, back up to a restic or Borg service that"
+                    " has a `sync-endpoint`, or use a sync endpoint on an encrypted"
+                    " volume.",
                 ),
             ]
             if isinstance(sync, RcloneSyncConfig)
@@ -373,6 +376,8 @@ def _service_refused_fix(
         return _rclone_refused_fix(sync, kind, ids, ctx)
     if isinstance(sync, ResticSyncConfig):
         return _restic_refused_fix(sync, kind, ids, ctx)
+    if isinstance(sync, BorgSyncConfig):
+        return _borg_refused_fix(sync, kind, ids, ctx)
     if isinstance(sync, DatabaseSyncConfig):
         volume = host_volume(sync, ctx.config)
         command = connect_command(sync, ctx.config)
@@ -619,29 +624,84 @@ def _mount_first(sync: RepositorySyncConfig, ctx: TroubleshootContext) -> Lines:
     ]
 
 
+def _borg_command(sync: BorgSyncConfig, ctx: TroubleshootContext, *cmd: str) -> str:
+    """Return the command that runs Borg on the repository of *sync* by hand."""
+    service = ctx.config.service_of(sync, BorgService)
+    return _repository_command(
+        sync,
+        service,
+        [sync.program, "--repo", ctx.config.repository_address(service), *cmd],
+        [sync.program, *cmd],
+        ctx,
+    )
+
+
 def _restic_refused_fix(
     sync: ResticSyncConfig,
     kind: RefusalKind,
     credential_ids: tuple[CredentialId, ...],
     ctx: TroubleshootContext,
 ) -> Lines:
-    service = ctx.config.service_of(sync, ResticService)
+    return _repository_refused_fix(
+        sync,
+        kind,
+        credential_ids,
+        ctx,
+        tool="restic",
+        create=_restic_command(sync, ctx, "init"),
+        see=_restic_command(sync, ctx, "cat", "config"),
+    )
+
+
+def _borg_refused_fix(
+    sync: BorgSyncConfig,
+    kind: RefusalKind,
+    credential_ids: tuple[CredentialId, ...],
+    ctx: TroubleshootContext,
+) -> Lines:
+    return _repository_refused_fix(
+        sync,
+        kind,
+        credential_ids,
+        ctx,
+        tool="Borg 2",
+        create=_borg_command(
+            sync,
+            ctx,
+            *("repo-create", "--encryption", "aes256-ocb"),
+        ),
+        see=_borg_command(sync, ctx, "repo-info"),
+    )
+
+
+def _repository_refused_fix(
+    sync: RepositorySyncConfig,
+    kind: RefusalKind,
+    credential_ids: tuple[CredentialId, ...],
+    ctx: TroubleshootContext,
+    *,
+    tool: str,
+    create: str,
+    see: str,
+) -> Lines:
+    """
+    Return how to fix a repository that *tool* could not open.
+
+    *create* is the command that makes a new one, and *see* the one that opens it.
+    """
+    service = ctx.config.service_of(sync, RepositoryService)
     match kind:
         case RefusalKind.REPOSITORY_MISSING:
             return [
                 format_line(
                     FIX,
-                    "There is no restic repository at ",
+                    f"There is no {tool} repository at ",
                     ctx.config.repository_address(service),
                     ". If there was one, correct the address, or find out what became"
                     " of it. If it is new, create it once:",
                 ),
                 *_mount_first(sync, ctx),
-                format_command(_restic_command(sync, ctx, "init")),
-                format_line(
-                    STEP,
-                    "Write the id that it prints in the service, as `repository-id`.",
-                ),
+                format_command(create),
                 format_line(
                     STEP,
                     "Keep a copy of its password elsewhere than on this machine:"
@@ -659,8 +719,8 @@ def _restic_refused_fix(
             ]
         case _:
             return [
-                format_line(FIX, "See what restic says:"),
-                format_command(_restic_command(sync, ctx, "cat", "config")),
+                format_line(FIX, f"See what {tool} says:"),
+                format_command(see),
                 format_line(
                     FIX,
                     "If the storage refused the keys, check that they have not expired"
@@ -723,6 +783,8 @@ def _service_unavailable_fix(
             ]
         case ResticSyncConfig():
             checks = [_restic_command(sync, ctx, "cat", "config")]
+        case BorgSyncConfig():
+            checks = [_borg_command(sync, ctx, "repo-info")]
         case DatabaseSyncConfig():
             checks = [on_host(sync, connect_command(sync, ctx.config))]
         case _:

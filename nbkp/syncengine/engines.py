@@ -4,6 +4,7 @@ from collections.abc import Mapping
 
 from nbkp.config import (
     BaseSyncConfig,
+    BorgSyncConfig,
     CommandSyncConfig,
     Config,
     DatabaseSyncConfig,
@@ -18,6 +19,7 @@ from nbkp.config import (
 from nbkp.credentials import CredentialFn
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
+from nbkp.syncengine.borg import engine as borg
 from nbkp.syncengine.command import availability as command_availability, command
 from nbkp.syncengine.database import engine as database
 from nbkp.syncengine.forge import mirroring as forge
@@ -47,6 +49,8 @@ def required_programs(sync: SyncConfig, config: Config) -> tuple[str, ...]:
             return (rclone.PROGRAM,)
         case ResticSyncConfig():
             return restic.required_programs(sync, config)
+        case BorgSyncConfig():
+            return borg.required_programs(sync, config)
         case DatabaseSyncConfig():
             return database.required_programs(sync, config)
         case RsyncSyncConfig():
@@ -83,6 +87,8 @@ def minimum_versions(sync: SyncConfig) -> Mapping[str, Version]:
             return {rclone.PROGRAM: rclone.MINIMUM_VERSION}
         case ResticSyncConfig():
             return {restic.PROGRAM: restic.MINIMUM_VERSION}
+        case BorgSyncConfig():
+            return {sync.program: borg.MINIMUM_VERSION}
         case (
             CommandSyncConfig()
             | DatabaseSyncConfig()
@@ -103,6 +109,11 @@ def required_extra(sync: BaseSyncConfig) -> str | None:
     return forge.EXTRA if isinstance(sync, ForgeSyncConfig) else None
 
 
+def beta_since(sync: SyncConfig) -> str | None:
+    """Return the oldest version for *sync* when its tool is a beta, else nothing."""
+    return str(borg.MINIMUM_VERSION) if isinstance(sync, BorgSyncConfig) else None
+
+
 def has_service_check(sync: SyncConfig, config: Config) -> bool:
     """Return whether :func:`check_service` has anything to run for *sync*."""
     match sync:
@@ -110,7 +121,12 @@ def has_service_check(sync: SyncConfig, config: Config) -> bool:
             return bool(sync.available_when or sync.config_files)
         case GitSyncConfig():
             return bool(mirror.server_urls(sync))
-        case ForgeSyncConfig() | RcloneSyncConfig() | ResticSyncConfig():
+        case (
+            ForgeSyncConfig()
+            | RcloneSyncConfig()
+            | ResticSyncConfig()
+            | BorgSyncConfig()
+        ):
             return True
         case DatabaseSyncConfig():
             return config.service_slug(sync) is not None
@@ -122,7 +138,11 @@ def check_needs_credentials(sync: SyncConfig) -> bool:
     """Return whether :func:`check_service` signs in as *sync* does."""
     return isinstance(
         sync,
-        RcloneSyncConfig | ResticSyncConfig | ForgeSyncConfig | DatabaseSyncConfig,
+        RcloneSyncConfig
+        | ResticSyncConfig
+        | BorgSyncConfig
+        | ForgeSyncConfig
+        | DatabaseSyncConfig,
     )
 
 
@@ -159,7 +179,7 @@ def check_service(
                 credential_fn=credential_fn,
                 run=run,
             )
-        case ResticSyncConfig():
+        case ResticSyncConfig() | BorgSyncConfig():
             remote = rclone_check.check_repository_remote(
                 sync,
                 config,
@@ -169,6 +189,14 @@ def check_service(
             )
             if remote.state is not ServiceState.READY:
                 return remote
+            if isinstance(sync, BorgSyncConfig):
+                return borg.check_service(
+                    sync,
+                    config,
+                    resolved_endpoints,
+                    credential_fn=credential_fn,
+                    run=run,
+                )
             return restic.check_service(
                 sync,
                 config,

@@ -9,6 +9,7 @@ from nbkp.preflight.output.troubleshoot import (
     format_human_troubleshoot,
     troubleshoot_json,
 )
+from nbkp.preflight.output.warnings import warnings_json
 
 __all__ = [
     "TroubleshootContext",
@@ -19,4 +20,5 @@ __all__ = [
     "identity_json",
     "suggestions_json",
     "troubleshoot_json",
+    "warnings_json",
 ]

@@ -157,6 +157,20 @@ rsync only.
   - With any storage restic supports, or a remote of rclone
   - On a drive that is not always there: nbkp mounts it for the backup, and
     skips the sync without it
+- **Borg syncs** (⚠️ a beta): back up an endpoint to an encrypted
+  [Borg 2](https://www.borgbackup.org/) repository (`type: borg`), on a drive,
+  on a server or in a bucket
+  - **Do not make it your only backup.** Borg 2 is not released: a bug can
+    damage the repository, and the next beta may not read it. nbkp prints a
+    warning at each check and run, and takes the beta it was tested with or a
+    later one
+  - It does for Borg what restic syncs do: encryption, an archive for each run,
+    `retention-rules`, drives that come and go, no repository created by a run,
+    and no other one than before
+  - A server can refuse to delete anything, whoever has the key of the client:
+    [how](usage.md#a-server-that-refuses-to-delete)
+  - Borg 1 is not supported:
+    [why](related-projects.md#restic-or-borg-2)
 - **Database syncs**: dump PostgreSQL, MySQL, MariaDB and SQLite databases with
   their own tools (`type: database`), each into a file of its own
   - Every database of a server, new ones included, or only those you list
@@ -528,10 +542,10 @@ filesystem capabilities match the configured snapshot mode.
   deletes anything
 - **Rsync verification**: checks rsync is installed and version is 3.1+ (rejects
   macOS openrsync)
-- **Programs of command, git, forge, rclone, restic and database syncs**: checks
-  that they are installed on the host, and that git, rclone, restic and the dump
-  tools are recent enough. A missing or too old one, or a missing rsync, blocks
-  only the syncs that need it
+- **Programs of command, git, forge, rclone, restic, Borg and database syncs**:
+  checks that they are installed on the host, and that git, rclone, restic and
+  the dump tools are recent enough. A missing or too old one, or a missing
+  rsync, blocks only the syncs that need it
 - **Services that syncs depend on**: checks that a git server, a forge, cloud
   storage or a database server answers, or runs a command of yours for a command
   sync (`available-when`), and skips the sync when it does not. It asks again
@@ -670,6 +684,7 @@ backup.
 | `forge` syncs, from Forgejo | `syncengine.forge.forgejo` | Experimental |
 | `rclone` syncs | `syncengine.rclone` | Experimental |
 | `restic` syncs | `syncengine.restic` | Experimental |
+| `borg` syncs | `syncengine.borg` | Experimental, and the tool itself is a beta |
 | `database` syncs | `syncengine.database` | Experimental |
 | `command` syncs | `syncengine.command` | Experimental |
 | `btrfs` snapshots, on a remote Linux host | `snapshotengine.btrfs` | Production-ready |
@@ -742,6 +757,7 @@ other backup tools is in [Related Projects](related-projects.md).
 | Support for [SnapRAID](https://www.snapraid.it/) | It protects drives that are always there, with files that rarely change: [details](related-projects.md#snapraid) |
 | Syncs between two remote servers | One machine holds the credentials and runs the checks: [Non-Goals](../README.md#non-goals) |
 | Bidirectional syncs | A backup is a one-way copy: [Known Limitations](../README.md#known-limitations) |
+| Borg 1 | restic does what it does, and Borg 2 replaces it with another format: [ADR-010](architecture-decision-record.md#adr-010--support-borg-2-as-an-experiment) |
 | restic through [resticprofile](https://github.com/creativeprojects/resticprofile) or [autorestic](https://github.com/cupcakearmy/autorestic) | They configure and schedule restic, as nbkp does: [how they compare](related-projects.md#other-tools-on-top-of-restic-and-borg), and [ADR-007](architecture-decision-record.md#adr-007--run-restic-itself-and-not-a-wrapper-around-it) |
 | Snapshots with bcachefs or LVM thin | Hard to install for one, hard to read for the other: [ADR-001](architecture-decision-record.md#adr-001--support-btrfs-zfs-reflink-and-hard-link-snapshots-and-leave-out-bcachefs-and-lvm-thin) |
 | Snapshots with NILFS2, or APFS's own | A normal user cannot take them, or not of one volume: [what is in the way of each](internals.md#which-snapshots-nbkp-leaves-out) |

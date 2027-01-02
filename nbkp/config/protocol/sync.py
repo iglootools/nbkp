@@ -9,6 +9,7 @@ from pydantic import AfterValidator, Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
 from nbkp.config.protocol.base import ConfigModel, is_raw_mapping, is_raw_sequence
+from nbkp.config.protocol.borg import BorgSyncConfig
 from nbkp.config.protocol.credentials import CredentialId, EnvVarName, SecretVariables
 from nbkp.config.protocol.database import DatabaseSyncConfig
 from nbkp.config.protocol.ends import Commands
@@ -185,7 +186,7 @@ class RsyncSyncConfig(BaseSyncConfig):
         default="rsync",
         description=(
             "What moves the data: `rsync`, the default, `git`, `forge`, `rclone`,"
-            " `restic`, `database` or `command`"
+            " `restic`, `borg`, `database` or `command`"
         ),
     )
     source: SyncEndpointSlug = Field(
@@ -416,6 +417,7 @@ SyncConfig = Annotated[
     | ForgeSyncConfig
     | RcloneSyncConfig
     | ResticSyncConfig
+    | BorgSyncConfig
     | DatabaseSyncConfig
     | CommandSyncConfig
     | InPlaceSnapshotSyncConfig,

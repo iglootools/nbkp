@@ -9,6 +9,7 @@
   --rsync: #257de0;
   --rclone: #f47230;
   --restic: #7a5cd6;
+  --borg: #8c564b;
   --forge: #00b894;
   --database: #f2a600;
   --command: #ee7fac;
@@ -27,6 +28,7 @@
     --rsync: #338ced;
     --rclone: #e76624;
     --restic: #8f73e6;
+    --borg: #b07a6c;
     --forge: #00a888;
     --database: #d28e05;
     --command: #e24d8b;
@@ -45,6 +47,7 @@
   --rsync: #338ced;
   --rclone: #e76624;
   --restic: #8f73e6;
+  --borg: #b07a6c;
   --forge: #00a888;
   --database: #d28e05;
   --command: #e24d8b;

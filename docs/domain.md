@@ -68,8 +68,8 @@ Three consequences shape the whole domain:
 Backups are **plain files**, written by the tool made for each kind of data:
 rsync for files, git for repositories, rclone for cloud storage, a database's
 own tools for its dumps. nbkp has no storage format of its own to decode. The
-one exception is a restic repository, which only restic reads, as its content is
-encrypted.
+one exception is a restic or Borg repository, which only that tool reads, as its
+content is encrypted.
 
 ## The Model at a Glance
 
@@ -168,8 +168,8 @@ unambiguous:
 ### Service
 
 *Something outside nbkp's volumes that holds data*: a GitHub account, a remote
-of rclone's configuration, a restic repository, a database server. It states the
-address and the credential once, however many syncs use them.
+of rclone's configuration, a restic or Borg repository, a database server. It
+states the address and the credential once, however many syncs use them.
 
 Preflight asks the service whether the sync can use it: one that does not answer
 makes its syncs inactive, and one that refuses access is broken (see
@@ -204,6 +204,7 @@ as no service has the name of a sync endpoint.
   the older versions. Its destination is a service, the repository. When the
   repository is on a volume, the service says in which sync endpoint, and that
   one is the destination in every rule below.
+- `borg` does the same as `restic` with Borg 2, which is a beta.
 - `database` dumps databases into its destination. Its source is a service, the
   server, or a sync endpoint with SQLite files.
 
@@ -453,11 +454,11 @@ their filters. The config is refused.
 
 ##### What Needs No Such Sentinel
 
-A restic repository needs no such file, as restic gives each one an id of its
+A restic or Borg repository needs no such file, as each one has an id of its
 own. The lock has that id under the name of the service, with the sources that
 the repository has backups of. A sync whose repository has another id is
 **broken**, until a person accepts it. One that is new to the lock is added: a
-backup only adds snapshots to it, and it did open with the password.
+backup only adds to it, and it did open with the password.
 
 A repository on a volume is in the folder of a sync endpoint, which has a
 sentinel and the sources as any destination does. The lock has both ids.
@@ -493,10 +494,10 @@ that swap their destinations go unnoticed.
 A command sync may also depend on something no sentinel can mark, such as a
 server it downloads from. Its `available-when` command answers for that: when it
 fails, the sync is inactive, as when a drive is absent. A git sync is inactive
-when none of its servers answers, and a forge, rclone, restic or database sync
-when its service does not. A service that answers and refuses the credential is
-**broken**, not inactive: an expired token would otherwise go unnoticed for
-months.
+when none of its servers answers, and a forge, rclone, restic, Borg or database
+sync when its service does not. A service that answers and refuses the
+credential is **broken**, not inactive: an expired token would otherwise go
+unnoticed for months.
 
 ### Network Context: Choosing a Route
 
@@ -795,7 +796,7 @@ See the [CLI Reference](./cli-reference.md).
 | **Credential provider** | Where the passphrases of volumes and the credentials of syncs come from (keyring, env, command, prompt) |
 | **Dual-role volume** | A volume holding both sources and destinations |
 | **Encryption** | Left to the tools nbkp runs: SSH in transit, restic or rclone's `crypt` for the cloud, the drive, disk image or folder at rest (LUKS, VeraCrypt, gocryptfs, fscrypt, APFS or a macOS disk image); nbkp only automates the unlock and lock |
-| **Engine** | What moves a sync's data: rsync, git, rclone, restic, a database's tools, or a command of the user's |
+| **Engine** | What moves a sync's data: rsync, git, rclone, restic, Borg, a database's tools, or a command of the user's |
 | **Forge** | A server that hosts git repositories for its accounts, such as GitHub, GitLab or Forgejo |
 | **Gateway** | A program that stands between a sync's tool and the storage of a service, such as MEGAcmd |
 | **In-place snapshot** | A snapshot of a folder that stays as it is, elsewhere on its volume. Syncs read it instead of the folder |
@@ -808,7 +809,7 @@ See the [CLI Reference](./cli-reference.md).
 | **Pruning** | Deleting the snapshots that `retention-rules` does not keep |
 | **Relay** | A destination that also serves as the source of further syncs |
 | **Sentinel** | A marker file (`.nbkp-vol`, `.nbkp-src`, `.nbkp-dst`) proving presence and intent |
-| **Service** | Something outside the volumes that holds data: a GitHub account, a remote of rclone, a restic repository, a database server |
+| **Service** | Something outside the volumes that holds data: a GitHub account, a remote of rclone, a restic or Borg repository, a database server |
 | **Snapshot** | A complete, point-in-time copy of a destination, kept under `snapshots/` |
 | **SSH endpoint** | One route to a remote host, optionally tagged with a location |
 | **Staging** | The directory `staging/` of a destination, which a sync writes into before a snapshot of it is taken. Hard-link snapshots do without |

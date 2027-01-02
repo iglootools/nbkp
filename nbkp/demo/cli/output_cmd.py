@@ -8,7 +8,7 @@ from pathlib import Path
 
 import typer
 import yaml
-from rich.console import Console, RenderableType
+from rich.console import Console, Group, RenderableType
 from rich.panel import Panel
 from rich.text import Text
 
@@ -22,6 +22,7 @@ from nbkp.config import (
     ConfigError,
     SyncEndpointSlug,
     SyncsFile,
+    SyncSlug,
     VolumeSlug,
     load_config,
 )
@@ -33,6 +34,7 @@ from nbkp.ordering.output import (
 )
 from nbkp.policy import Strictness
 from nbkp.preflight import (
+    BetaEngineWarning,
     InPlaceSnapshotsSuggestion,
     StrongerEngineSuggestion,
     collect_issues,
@@ -43,6 +45,7 @@ from nbkp.preflight.output import (
     format_human_check,
     format_human_troubleshoot,
 )
+from nbkp.preflight.output.warnings import format_warnings
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.sync import SyncOutcome
 lazy from nbkp.backup.testkit.results import prune_dry_run_results, prune_results
@@ -141,6 +144,20 @@ def _print_check() -> None:
                     endpoints=(SyncEndpointSlug("usb-music"),),
                 ),
             ],
+        ),
+    )
+    _print_sample(
+        "format_warnings",
+        Group(
+            *format_warnings(
+                [
+                    BetaEngineWarning(
+                        engine="borg",
+                        minimum_version="2.0.0b25",
+                        syncs=(SyncSlug("photos-to-borg"),),
+                    ),
+                ],
+            ),
         ),
     )
 

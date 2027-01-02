@@ -54,6 +54,7 @@ each week, and
 | `integration-remote` | `tests/integration_remote/test_remote_windows_drive.py`, `tests/integration_remote/test_windows_disk.py` | a storage host and a bastion, over SSH; a disk and a drive of Windows on the storage host | no | no | no | **runs** |
 | `integration-remote` | `tests/integration_remote/test_keyring.py` | a system keyring where nbkp runs | no | no | no | **runs** |
 | `integration-remote` | `tests/integration_remote/test_lvm.py` | a storage host and a bastion, over SSH; a kernel that unlocks VeraCrypt volumes, on the storage host; disk images with LVM, on the storage host | no | no | **runs** | no |
+| `integration-remote` | `tests/integration_remote/test_borg_sync.py` | a storage host and a bastion, over SSH; an S3 server to start on the storage host | **runs** | **runs** | no | no |
 | `integration-remote` | `tests/integration_remote/test_inner_partitions.py` | a storage host and a bastion, over SSH; a kernel that unlocks VeraCrypt volumes, on the storage host; encrypted disk images with partitions inside, on the storage host | no | no | **runs** | no |
 | `e2e` | `tests/e2e` | a storage host and a bastion, over SSH | **runs** | **runs** | **runs** | **runs** |
 | `e2e` | `tests/e2e/test_graph.py` | a storage host and a bastion, over SSH; blank disks to partition, on the storage host; an S3 server to start on the storage host; a Forgejo server to start on the storage host | **runs** | **runs** | no | no |

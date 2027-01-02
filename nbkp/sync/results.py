@@ -45,6 +45,8 @@ class SyncFailureKind(StrEnum):
     """rclone exited non-zero, or could not be started."""
     RESTIC = auto()
     """restic could not back up all files, or forget old snapshots, or start."""
+    BORG = auto()
+    """Borg could not back up all files, or prune old archives, or start."""
     DATABASE = auto()
     """A database could not be dumped, or its tool could not be started."""
     SENTINEL_LOST = auto()
@@ -89,6 +91,7 @@ _OUTCOME_BY_FAILURE: dict[SyncFailureKind, SyncOutcome] = {
     SyncFailureKind.LISTING: SyncOutcome.FAILED,
     SyncFailureKind.RCLONE: SyncOutcome.FAILED,
     SyncFailureKind.RESTIC: SyncOutcome.FAILED,
+    SyncFailureKind.BORG: SyncOutcome.FAILED,
     SyncFailureKind.DATABASE: SyncOutcome.FAILED,
     SyncFailureKind.SENTINEL_LOST: SyncOutcome.FAILED,
     SyncFailureKind.CREDENTIAL: SyncOutcome.FAILED,
@@ -116,6 +119,7 @@ RUNTIME_FAILURES: frozenset[SyncFailureKind] = frozenset(
         SyncFailureKind.LISTING,
         SyncFailureKind.RCLONE,
         SyncFailureKind.RESTIC,
+        SyncFailureKind.BORG,
         SyncFailureKind.DATABASE,
         SyncFailureKind.SENTINEL_LOST,
         SyncFailureKind.CREDENTIAL,

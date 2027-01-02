@@ -8,6 +8,8 @@ import pytest
 
 import nbkp.syncengine
 from nbkp.config import (
+    BorgService,
+    BorgSyncConfig,
     Config,
     DatabaseService,
     DatabaseSyncConfig,
@@ -34,6 +36,12 @@ _SERVICES = Config(
             repository="sftp:nas:/r",
             credential_id="p",
         ),
+        "borg": BorgService(
+            slug="borg",
+            type="borg",
+            repository="sftp://nas/r",
+            credential_id="p",
+        ),
     },
 )
 # What each package with scripts is for: every kind of sync that needs other programs.
@@ -41,6 +49,7 @@ _SYNCS: dict[str, list[SyncConfig]] = {
     "git": [GitSyncConfig(slug="s", destination="d", repositories=["git@h:a"])],
     "rclone": [RcloneSyncConfig(slug="s", source="c", destination="d", path="p")],
     "restic": [ResticSyncConfig(slug="s", destination="restic", source="a")],
+    "borg": [BorgSyncConfig(slug="s", destination="borg", source="a")],
     "database": [
         *(
             DatabaseSyncConfig(slug="s", source=kind, destination="d")
@@ -124,6 +133,8 @@ def test_a_script_runs_no_program_that_preflight_does_not_look_for(
         for sync in _SYNCS[script.parent.name]
         for program in required_programs(sync, _SERVICES)
     }
-    programs = _programs_run_by(script.read_text(encoding="utf-8"))
+    # Where the config names the program, as it does for Borg, the script is given it.
+    code = script.read_text(encoding="utf-8").replace('"$program"', "borg")
+    programs = _programs_run_by(code)
     assert programs & looked_for
     assert programs - every_host.PROGRAMS <= looked_for

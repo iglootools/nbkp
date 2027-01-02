@@ -37,6 +37,9 @@ first config and run it.
   0.17.1+ (only for restic syncs), on the host that holds their source. Debian
   12 and Ubuntu 24.04 have an older one. A repository on a remote of rclone
   needs rclone too
+- [Borg](https://github.com/borgbackup/borg/releases/tag/2.0.0b25) 2.0.0b25+
+  (only for Borg syncs, which are an experiment), on the host that holds their
+  source: [how to install it](usage.md#encrypted-backups-with-borg-2)
 - The dump tools of your databases (only for database syncs), on the host that
   holds their destination: see
   [Database Sync](./config-reference.md#syncsslug--database-sync)

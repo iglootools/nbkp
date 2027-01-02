@@ -185,7 +185,10 @@ secret. A fake of it tests what we believe about it.
 1. For the local tests, pin it in `mise.toml`.
 2. For the storage host, add its package to
    `nbkp/remote/testkit/dockerbuild/provision-storage-host.sh` and to the
-   `Dockerfile` beside it, and to the `Dockerfile` of `docker-nosystemd`.
+   `Dockerfile` beside it, and to the `Dockerfile` of `docker-nosystemd`. For a
+   tool that Debian does not package, write a script beside them that installs a
+   pinned release and checks its checksum, as `install-borg.sh` does, and run it
+   in both files and in `nbkp/remote/testkit/machine.py`.
 3. When it cannot run on one of the
    [test runtimes](../test-runtimes.md#axis-2-the-scope), add a capability
    rather than a skip.

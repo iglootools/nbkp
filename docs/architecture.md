@@ -63,6 +63,8 @@ to each for the hard parts:
   [rclone syncs](./internals.md#rclone-syncs).
 - **restic** — backs up to an encrypted, deduplicated repository:
   [restic syncs](./internals.md#restic-syncs).
+- **Borg 2** — does the same, and is a beta:
+  [Borg syncs](./internals.md#borg-syncs).
 - **Database dump tools** (`pg_dump`, `mysqldump`, `mariadb-dump`, `sqlite3`) —
   each database's own, so a dump is restored without nbkp:
   [Database syncs](./internals.md#database-syncs).
@@ -630,6 +632,8 @@ Domain cores:
   - `restic/` backs up to an encrypted repository (`engine.py`), also with
     scripts: one backs up, then deletes old snapshots (`backup.sh`), and one
     asks whether the repository opens (`check.sh`).
+  - `borg/` does the same with Borg 2 (`engine.py`, `backup.sh`, `check.sh`).
+    What it shares with `restic/` is in `repository.py`.
   - `database/` dumps databases with their own tools (`engine.py`), with a
     script for the dumps (`dump.sh`), and one that asks whether the server lets
     nbkp in (`check.sh`).
