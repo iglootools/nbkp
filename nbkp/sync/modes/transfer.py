@@ -5,6 +5,7 @@ from collections.abc import Callable
 from functools import partial
 
 from nbkp.config import (
+    BorgSyncConfig,
     CommandSyncConfig,
     DatabaseSyncConfig,
     ForgeSyncConfig,
@@ -32,6 +33,7 @@ from nbkp.sync.results import (
     SyncWarning,
     SyncWarningKind,
 )
+from nbkp.syncengine.borg import engine as borg
 from nbkp.syncengine.command.command import run_command
 from nbkp.syncengine.configfile import ConfigFileError
 from nbkp.syncengine.database.engine import dump, inconsistent_dumps
@@ -105,6 +107,22 @@ def transfer_step(
                     run_process=ctx.run_process,
                 ),
                 SyncFailureKind.RESTIC,
+            )
+        case BorgSyncConfig():
+            return _step_keeping_sentinels(
+                sync,
+                ctx,
+                partial(
+                    borg.back_up,
+                    sync,
+                    ctx.config,
+                    dry_run=dry_run,
+                    on_output=ctx.on_sync_output,
+                    resolved_endpoints=ctx.resolved_endpoints,
+                    credential_fn=ctx.credential_fn,
+                    run_process=ctx.run_process,
+                ),
+                SyncFailureKind.BORG,
             )
         case DatabaseSyncConfig():
             return _dump_step(sync, ctx, dest_suffix=dest_suffix, dry_run=dry_run)

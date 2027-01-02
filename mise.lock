@@ -383,6 +383,85 @@ url = "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_windows_
 url_api = "https://api.github.com/repos/cli/cli/releases/assets/892606619"
 provenance = "github-attestations"
 
+[[tools."github:borgbackup/borg"]]
+version = "2.0.0b25"
+backend = "github:borgbackup/borg"
+specifiers = ["2.0.0b25"]
+
+[tools."github:borgbackup/borg".options]
+asset_pattern = "borg-linux-glibc239-arm64-gh.tgz"
+
+[tools."github:borgbackup/borg"."platforms.linux-arm64"]
+checksum = "sha256:066cbda9c8d9c9c2e3e81b067a4c9a06d22d8b7e0b022fb3412223bb57056a1f"
+url = "https://github.com/borgbackup/borg/releases/download/2.0.0b25/borg-linux-glibc239-arm64-gh.tgz"
+url_api = "https://api.github.com/repos/borgbackup/borg/releases/assets/593944867"
+provenance = "github-attestations"
+
+[tools."github:borgbackup/borg"."platforms.linux-arm64-musl"]
+checksum = "sha256:066cbda9c8d9c9c2e3e81b067a4c9a06d22d8b7e0b022fb3412223bb57056a1f"
+url = "https://github.com/borgbackup/borg/releases/download/2.0.0b25/borg-linux-glibc239-arm64-gh.tgz"
+url_api = "https://api.github.com/repos/borgbackup/borg/releases/assets/593944867"
+provenance = "github-attestations"
+
+[[tools."github:borgbackup/borg"]]
+version = "2.0.0b25"
+backend = "github:borgbackup/borg"
+specifiers = ["2.0.0b25"]
+
+[tools."github:borgbackup/borg".options]
+asset_pattern = "borg-linux-glibc239-x86_64-gh.tgz"
+
+[tools."github:borgbackup/borg"."platforms.linux-x64"]
+checksum = "sha256:ddcdb6fd0d4c9c298e584de25a0d93c1d6620e9505783c8f8ca205538c49dbc7"
+url = "https://github.com/borgbackup/borg/releases/download/2.0.0b25/borg-linux-glibc239-x86_64-gh.tgz"
+url_api = "https://api.github.com/repos/borgbackup/borg/releases/assets/593944894"
+provenance = "github-attestations"
+
+[tools."github:borgbackup/borg"."platforms.linux-x64-musl"]
+checksum = "sha256:ddcdb6fd0d4c9c298e584de25a0d93c1d6620e9505783c8f8ca205538c49dbc7"
+url = "https://github.com/borgbackup/borg/releases/download/2.0.0b25/borg-linux-glibc239-x86_64-gh.tgz"
+url_api = "https://api.github.com/repos/borgbackup/borg/releases/assets/593944894"
+provenance = "github-attestations"
+
+[[tools."github:borgbackup/borg"]]
+version = "2.0.0b25"
+backend = "github:borgbackup/borg"
+specifiers = ["2.0.0b25"]
+
+[tools."github:borgbackup/borg".options]
+asset_pattern = "borg-macos-15-arm64-gh.tgz"
+
+[tools."github:borgbackup/borg"."platforms.macos-arm64"]
+checksum = "sha256:b2372252f1ebaf21d7acd0985fbfdae6e24b7a52eb0900c055fe5368449098ba"
+url = "https://github.com/borgbackup/borg/releases/download/2.0.0b25/borg-macos-15-arm64-gh.tgz"
+url_api = "https://api.github.com/repos/borgbackup/borg/releases/assets/593944976"
+provenance = "github-attestations"
+
+[[tools."github:borgbackup/borg"]]
+version = "2.0.0b25"
+backend = "github:borgbackup/borg"
+specifiers = ["2.0.0b25"]
+
+[tools."github:borgbackup/borg".options]
+asset_pattern = "borg-macos-15-x86_64-gh.tgz"
+
+[tools."github:borgbackup/borg"."platforms.macos-x64"]
+checksum = "sha256:006021aca4462ea3f17cf512f9c1e17be0be19a4ff7f730bc20ca4587d347f3f"
+url = "https://github.com/borgbackup/borg/releases/download/2.0.0b25/borg-macos-15-x86_64-gh.tgz"
+url_api = "https://api.github.com/repos/borgbackup/borg/releases/assets/593945000"
+provenance = "github-attestations"
+
+[[tools."github:borgbackup/borg"]]
+version = "2.0.0b25"
+backend = "github:borgbackup/borg"
+specifiers = ["2.0.0b25"]
+
+[tools."github:borgbackup/borg"."platforms.windows-x64"]
+checksum = "sha256:e224c2e6128b310109c7b871bea134c5ee5df96b52d5625133bf7529817fc874"
+url = "https://github.com/borgbackup/borg/releases/download/2.0.0b25/borg-windows-x86_64-gh.tgz"
+url_api = "https://api.github.com/repos/borgbackup/borg/releases/assets/593945032"
+provenance = "github-attestations"
+
 [[tools.lima]]
 version = "2.3.1"
 backend = "aqua:lima-vm/lima"

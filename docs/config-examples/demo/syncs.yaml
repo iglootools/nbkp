@@ -19,6 +19,10 @@ services:
     credential-id: demo-restic
     sync-endpoint: ep-restic
     type: restic
+  borg:
+    credential-id: demo-borg
+    sync-endpoint: ep-borg
+    type: borg
 
 sync-endpoints:
   ep-src-local-bare:
@@ -80,6 +84,9 @@ sync-endpoints:
   ep-restic:
     volume: stage-remote-services-xfs
     subdir: restic
+  ep-borg:
+    volume: stage-remote-services-xfs
+    subdir: borg
 
 syncs:
   step-1:
@@ -231,5 +238,19 @@ syncs:
     destination: restic
     allow-remote: true
     type: restic
+    retention-rules:
+      last: 5
+  back-up-files-to-borg:
+    source: ep-stage-remote-hl
+    destination: borg
+    allow-remote: true
+    type: borg
+    retention-rules:
+      last: 5
+  back-up-databases-to-borg:
+    source: ep-databases
+    destination: borg
+    allow-remote: true
+    type: borg
     retention-rules:
       last: 5

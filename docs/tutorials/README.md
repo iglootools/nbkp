@@ -19,6 +19,8 @@ and ends with a backup that runs. For one task rather than a whole setup, go to
   to external drives, which nbkp unlocks for the run
 - [veracrypt-volumes.md](veracrypt-volumes.md) — learn to back up a VeraCrypt
   volume of a Mac to others on a Linux server
+- [borg-server.md](borg-server.md) — learn to back up a laptop to a server that
+  refuses to delete anything, with Borg 2, a beta
 
 ## Several places that feed each other
 
@@ -27,6 +29,11 @@ and ends with a backup that runs. For one task rather than a whole setup, go to
   and the cloud
 - [multi-hop-chain.md](multi-hop-chain.md) — learn to chain backups through a
   server behind a bastion, and what happens when a step fails
+
+## A job to run once
+
+- [restic-borg-migration.md](restic-borg-migration.md) — learn to move a backup
+  from restic to Borg 2 or back, through a folder with snapshots
 
 ## A whole household
 

@@ -73,6 +73,7 @@ from nbkp.preflight.volume_checks import (
     observe_ssh_endpoint,
     observe_volume,
 )
+from nbkp.preflight.warnings import BetaEngineWarning, find_warnings
 
 __all__ = [
     "INACTIVE_DST_ENDPOINT_ERRORS",
@@ -80,6 +81,7 @@ __all__ = [
     "INACTIVE_SSH_ERRORS",
     "INACTIVE_SYNC_ERRORS",
     "INACTIVE_VOLUME_ERRORS",
+    "BetaEngineWarning",
     "DestinationEndpointDiagnostics",
     "DestinationEndpointErrorKind",
     "DestinationEndpointStatus",
@@ -120,6 +122,7 @@ __all__ = [
     "check_volume_capabilities",
     "collect_issues",
     "find_suggestions",
+    "find_warnings",
     "gather_remediation_facts",
     "has_fatal_errors",
     "is_fatal",

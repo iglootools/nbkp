@@ -37,6 +37,7 @@ from nbkp.preflight.output.formatting import (
 from nbkp.preflight.output.identity import format_identity
 from nbkp.preflight.output.messages import format_problem, format_problems
 from nbkp.preflight.output.suggestions import format_suggestions
+from nbkp.preflight.output.warnings import format_warnings
 from nbkp.preflight.severity import severity_for_errors
 from nbkp.preflight.status.endpoint import (
     DestinationEndpointDiagnostics,
@@ -50,6 +51,7 @@ from nbkp.preflight.status.sync import SyncStatus
 from nbkp.preflight.status.volume import VolumeStatus
 from nbkp.preflight.strictness import severity_of_sync
 from nbkp.preflight.suggestions import Suggestion
+from nbkp.preflight.warnings import find_warnings
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.theme import severity_style, severity_symbol
 
@@ -591,6 +593,7 @@ def format_human_check(
         ),
         *format_identity(identity, dry_run=dry_run),
         *_troubleshoot_hint(ssh_statuses, sync_statuses, identity, invocation),
+        *format_warnings(find_warnings(config, sync_statuses)),
         *format_suggestions(suggestions, invocation),
     )
     return (

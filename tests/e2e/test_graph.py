@@ -2,8 +2,9 @@
 End-to-end test: what the demo backs up with every part, in one graph.
 
 The chain of rsync syncs on an encrypted volume and through a bastion, and with it
-git repositories, a forge, a database, an S3 server, a restic repository, a command and
-drives: one plugged in, one missing, and another drive in the place of a third.
+git repositories, a forge, a database, an S3 server, repositories of restic and Borg, a
+command and drives: one plugged in, one missing, and another drive in the place of a
+third.
 """
 
 import json
@@ -25,6 +26,7 @@ from nbkp.config import (
     SyncSlug,
 )
 from nbkp.demo.graph import (
+    BORG_REPOSITORY,
     DATABASE,
     DRIVE_MISSING,
     DRIVE_PLUGGED_IN,
@@ -43,6 +45,7 @@ from nbkp.demo.graph import (
     without_wrong_drive,
 )
 from nbkp.demo.hosts import (
+    create_borg_repository,
     create_drives,
     create_restic_repository,
     mix_up_drives,
@@ -61,7 +64,7 @@ from nbkp.lockfile import LOCK_FILE
 from nbkp.policy import Strictness
 from nbkp.preflight import VolumeErrorKind
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.remote.testkit.constants import RESTIC_PASSWORD
+from nbkp.remote.testkit.constants import BORG_PASSWORD, RESTIC_PASSWORD
 from nbkp.remote.testkit.docker import forgejo_url
 from nbkp.remote.testkit.throwaway import remove_disk
 from nbkp.sync import RunOptions, SyncOutcome
@@ -104,6 +107,7 @@ def graph(
     start_s3_server(storage_endpoint)
     start_database_server(storage_endpoint)
     create_restic_repository(storage_endpoint)
+    create_borg_repository(storage_endpoint)
     try:
         yield extend_chain_config(
             chain,
@@ -208,6 +212,30 @@ def _assert_in_restic(endpoint: SshEndpoint) -> None:
     ssh_run(endpoint, [*restic, "check", "--read-data"])
 
 
+def _assert_in_borg(endpoint: SshEndpoint) -> None:
+    """Check that each sync made an archive of its files, and that Borg reads them."""
+    borg = [
+        *("env", f"BORG_PASSPHRASE={BORG_PASSWORD}"),
+        *("borg", "--repo", BORG_REPOSITORY),
+    ]
+    contents = {
+        name: {
+            Path(item["path"]).name
+            for line in ssh_run(
+                endpoint,
+                [*borg, "list", name, "--json-lines"],
+            ).stdout.splitlines()
+            if (item := json.loads(line))["mode"].startswith("-")
+        }
+        for name in ("back-up-files-to-borg", "back-up-databases-to-borg")
+    }
+    assert contents == {
+        "back-up-files-to-borg": _FILES,
+        "back-up-databases-to-borg": {f"{DATABASE}.dump", "roles.sql"},
+    }
+    ssh_run(endpoint, [*borg, "check", "--verify-data"])
+
+
 @pytest.mark.slow
 def test_every_kind_of_sync_runs_in_one_graph_without_the_drives_that_are_not_there(
     tmp_path: Path,
@@ -240,6 +268,7 @@ def test_every_kind_of_sync_runs_in_one_graph_without_the_drives_that_are_not_th
     _assert_services_backed_up(storage_endpoint)
     _assert_uploaded(storage_endpoint)
     _assert_in_restic(storage_endpoint)
+    _assert_in_borg(storage_endpoint)
 
     plug_in_missing_drive(storage_endpoint)
     [caught_up] = _run(graph, tmp_path, _TO_MISSING).results

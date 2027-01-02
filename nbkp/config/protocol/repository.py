@@ -13,7 +13,7 @@ from nbkp.config.protocol.system_files import SystemFilters, every_preset
 REPOSITORY_DIR = "repository"
 """Where a repository is, below the sync endpoint that holds it.
 
-Not the endpoint itself: the sentinel is there."""
+Not the endpoint itself: the sentinel is there, and Borg wants an empty directory."""
 
 
 class RepositorySyncConfig(ServiceSyncConfig):

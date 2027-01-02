@@ -63,6 +63,8 @@ to each for the hard parts:
   [rclone syncs](./internals.md#rclone-syncs).
 - **restic** — backs up to an encrypted, deduplicated repository:
   [restic syncs](./internals.md#restic-syncs).
+- **Borg 2** — does the same, and is a beta:
+  [Borg syncs](./internals.md#borg-syncs).
 - **Database dump tools** (`pg_dump`, `mysqldump`, `mariadb-dump`, `sqlite3`) —
   each database's own, so a dump is restored without nbkp:
   [Database syncs](./internals.md#database-syncs).
@@ -630,6 +632,8 @@ Domain cores:
   - `restic/` backs up to an encrypted repository (`engine.py`), also with
     scripts: one backs up, then deletes old snapshots (`backup.sh`), and one
     asks whether the repository opens (`check.sh`).
+  - `borg/` does the same with Borg 2 (`engine.py`, `backup.sh`, `check.sh`).
+    What it shares with `restic/` is in `repository.py`.
   - `database/` dumps databases with their own tools (`engine.py`), with a
     script for the dumps (`dump.sh`), and one that asks whether the server lets
     nbkp in (`check.sh`).
@@ -676,10 +680,10 @@ Outside the runtime layers, `demo/` implements `nbkp demo`:
 - `seed.py` holds the seeding workflow. Like a core module, it imports neither
   Rich nor Typer.
 - `graph.py` holds the config of what it adds to the chain of rsync syncs (git,
-  drives, S3, a database, restic and a command), and `hosts.py` starts the
-  servers, and makes the drives and the restic repository for it, with the
-  scripts of `services/`. The [end-to-end tests](../tests/e2e/test_graph.py) run
-  the same graph.
+  drives, S3, a database, restic, Borg and a command), and `hosts.py` starts the
+  servers, and makes the drives and the repositories for it, with the scripts of
+  `services/`. The [end-to-end tests](../tests/e2e/test_graph.py) run the same
+  graph.
 - With `--no-privileged`, both leave out what has to be mounted. With
   `--ssh-key`, `seed.py` starts no container: those of
   [compose.yaml](../demo/compose.yaml) already run, with the image of

@@ -17,4 +17,10 @@ def set_up_this_machine(*settings: str) -> None:
     """
     subprocess.run(["sudo", "mkdir", "-p", "/run/sshd"], check=True)
     subprocess.run(["sudo", "/usr/sbin/sshd", "-p", str(_PORT)], check=True)
+    # A runner of GitHub gives every user who logs in the XDG_CONFIG_HOME of its own
+    # user. Borg makes a directory there, even to print its version, and others cannot.
+    subprocess.run(
+        ["sudo", "sed", "-i", "/^XDG_CONFIG_HOME=/d", "/etc/environment"],
+        check=True,
+    )
     provision(MachineState(0), _PORT, as_root=["sudo", "env", *settings])

@@ -71,10 +71,11 @@ runs each week, on `main`:
 | Raspberry Pi | on those that change the setup of a host, [without holding the merge](../continuous-integration.md#the-first-start-of-a-raspberry-pi) | all, in `test-raspberry-pi-cloudinit.yml` |
 
 The tests marked `weekly` are those of
-[test_chaos.py](../../tests/integration_remote/test_chaos.py), and most of the
+[test_chaos.py](../../tests/integration_remote/test_chaos.py), most of the
 places where
 [test_drive_scripts.py](../../tests/integration_remote/test_drive_scripts.py)
-stops a script.
+stops a script, and all but one of
+[test_borg_sync.py](../../tests/integration_remote/test_borg_sync.py).
 
 Two options of pytest select them, which `PYTEST_ADDOPTS` passes on:
 
@@ -136,6 +137,7 @@ container:
 | `--s3` | an S3 server ([Versity S3 Gateway](https://github.com/versity/versitygw)), which rclone uploads to |
 | `--database` | a PostgreSQL server, whose database is dumped. Reflinks take in-place snapshots of the dumps, and the S3 server gets the latest |
 | `--restic` | a [restic](https://restic.net) repository on the storage host, which gets the files of the chain and the dumps |
+| `--borg` | a [Borg 2](https://www.borgbackup.org) repository there too, which gets the same |
 | `--command` | a command sync, which lists the packages of the storage host. btrfs takes in-place snapshots of the list, and the drive gets the latest |
 
 With `--no-privileged`, `demo seed` leaves out what has to be mounted, which a
@@ -410,6 +412,7 @@ the pull request:
 | the script of `disks create-script` | `test-weekly.yml` | each place where it can be stopped |
 | `nbkp/remote/testkit/dockerbuild/`, `tests/_runtime/`, `tests/_storage_fixtures/` | `test-weekly.yml` | the runtimes that no pull request runs whole |
 | `nbkp/snapshotengine/`, or a command that nbkp runs on a host | `test-weekly.yml` | hosts without systemd, and with a kernel of their own |
+| `nbkp/syncengine/borg/` | `test-weekly.yml` | Borg on another host, and with a bucket |
 | `nbkp/mountengine/macos.py`, or what nbkp does on macOS | [`test-macos.yml`](../continuous-integration.md#the-macos-tests) | the only tests on macOS |
 | `tests/_runtime/wsl2/`, or what nbkp does in WSL2 | [`test-wsl2.yml`](../continuous-integration.md#the-wsl2-tests) | the only tests in WSL2 |
 

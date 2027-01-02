@@ -15,6 +15,7 @@ from nbkp.config import (
     DISKS_FILE,
     REPOSITORY_DIR,
     SYNCS_FILE,
+    BorgSyncConfig,
     CommandSyncConfig,
     Config,
     ConfigError,
@@ -281,6 +282,8 @@ def _engine_summary(sync: SyncConfig) -> str:
             return "rclone"
         case ResticSyncConfig():
             return "restic"
+        case BorgSyncConfig():
+            return "borg"
         case DatabaseSyncConfig():
             return "database"
         case RsyncSyncConfig(filters=[], filter_file=None):
@@ -673,11 +676,16 @@ type _ServiceErrorKind = Literal[
     ConfigValidationErrorKind.INVALID_RCLONE_PATH,
     ConfigValidationErrorKind.INVALID_RCLONE_OPTION,
     ConfigValidationErrorKind.RESERVED_RCLONE_OPTION,
+    ConfigValidationErrorKind.BORG_URL_WITH_PASSWORD,
+    ConfigValidationErrorKind.RESERVED_BORG_VARIABLE,
+    ConfigValidationErrorKind.INVALID_BORG_OPTION,
+    ConfigValidationErrorKind.RESERVED_BORG_OPTION,
     ConfigValidationErrorKind.RESTIC_URL_WITH_PASSWORD,
     ConfigValidationErrorKind.RESERVED_RESTIC_VARIABLE,
     ConfigValidationErrorKind.INVALID_RESTIC_OPTION,
     ConfigValidationErrorKind.RESERVED_RESTIC_OPTION,
     ConfigValidationErrorKind.RESTIC_WITHIN_IN_WEEKS,
+    ConfigValidationErrorKind.BORG_RULE_WITHOUT_EFFECT,
     ConfigValidationErrorKind.DATABASE_WHAT_TO_DUMP,
     ConfigValidationErrorKind.INVALID_DATABASE_NAME,
 ]
@@ -774,13 +782,18 @@ def _service_problem(kind: _ServiceErrorKind, ctx: Mapping[str, Any]) -> str:
                 " delete what nbkp needs. Choose files with 'filters'"
             )
         case (
-            ConfigValidationErrorKind.RESTIC_URL_WITH_PASSWORD
+            ConfigValidationErrorKind.BORG_URL_WITH_PASSWORD
+            | ConfigValidationErrorKind.RESERVED_BORG_VARIABLE
+            | ConfigValidationErrorKind.INVALID_BORG_OPTION
+            | ConfigValidationErrorKind.RESERVED_BORG_OPTION
+            | ConfigValidationErrorKind.RESTIC_URL_WITH_PASSWORD
             | ConfigValidationErrorKind.RESERVED_RESTIC_VARIABLE
             | ConfigValidationErrorKind.INVALID_RESTIC_OPTION
             | ConfigValidationErrorKind.RESERVED_RESTIC_OPTION
             | ConfigValidationErrorKind.RESTIC_WITHIN_IN_WEEKS
+            | ConfigValidationErrorKind.BORG_RULE_WITHOUT_EFFECT
         ):
-            return _restic_problem(kind, ctx)
+            return _backup_tool_problem(kind, ctx)
         case (
             ConfigValidationErrorKind.REPOSITORY_PLACE
             | ConfigValidationErrorKind.REPOSITORY_LOCAL_PATH
@@ -845,29 +858,45 @@ def _repository_problem(kind: _RepositoryErrorKind, ctx: Mapping[str, Any]) -> s
             )
 
 
-type _ResticErrorKind = Literal[
+type _BackupToolErrorKind = Literal[
+    ConfigValidationErrorKind.BORG_URL_WITH_PASSWORD,
+    ConfigValidationErrorKind.RESERVED_BORG_VARIABLE,
+    ConfigValidationErrorKind.INVALID_BORG_OPTION,
+    ConfigValidationErrorKind.RESERVED_BORG_OPTION,
     ConfigValidationErrorKind.RESTIC_URL_WITH_PASSWORD,
     ConfigValidationErrorKind.RESERVED_RESTIC_VARIABLE,
     ConfigValidationErrorKind.INVALID_RESTIC_OPTION,
     ConfigValidationErrorKind.RESERVED_RESTIC_OPTION,
     ConfigValidationErrorKind.RESTIC_WITHIN_IN_WEEKS,
+    ConfigValidationErrorKind.BORG_RULE_WITHOUT_EFFECT,
 ]
 
 
-def _restic_problem(kind: _ResticErrorKind, ctx: Mapping[str, Any]) -> str:
-    """Return the sentence for a rule on restic syncs and their repositories."""
+def _backup_tool_problem(kind: _BackupToolErrorKind, ctx: Mapping[str, Any]) -> str:
+    """Return the sentence for a rule on restic or Borg syncs and their repositories."""
     match kind:
         case ConfigValidationErrorKind.RESTIC_URL_WITH_PASSWORD:
             return (
                 "the address of the repository has a password in it: give the ids of"
                 " RESTIC_REST_USERNAME and RESTIC_REST_PASSWORD in 'credentials'"
             )
-        case ConfigValidationErrorKind.RESERVED_RESTIC_VARIABLE:
+        case ConfigValidationErrorKind.BORG_URL_WITH_PASSWORD:
+            return (
+                "the address of the repository has a secret in it: give the ids of the"
+                " variables that hold it in 'credentials', or use a key for SSH"
+            )
+        case (
+            ConfigValidationErrorKind.RESERVED_RESTIC_VARIABLE
+            | ConfigValidationErrorKind.RESERVED_BORG_VARIABLE
+        ):
             return (
                 f"{ctx['variable']!r} cannot be set: 'repository' and 'credential-id'"
                 " say which repository it is, and what opens it"
             )
-        case ConfigValidationErrorKind.INVALID_RESTIC_OPTION:
+        case (
+            ConfigValidationErrorKind.INVALID_RESTIC_OPTION
+            | ConfigValidationErrorKind.INVALID_BORG_OPTION
+        ):
             return (
                 f"{ctx['option']!r} is not an option: write each one as an item of its"
                 " own, as '--name' or '--name=value'"
@@ -877,7 +906,16 @@ def _restic_problem(kind: _ResticErrorKind, ctx: Mapping[str, Any]) -> str:
                 f"restic does not count 'within' in weeks: give '{ctx['days']}' rather"
                 f" than '{ctx['within']}'"
             )
-        case ConfigValidationErrorKind.RESERVED_RESTIC_OPTION:
+        case ConfigValidationErrorKind.BORG_RULE_WITHOUT_EFFECT:
+            return (
+                f"'{ctx['rule']}' adds nothing after '{ctx['all']}: all', and Borg"
+                " refuses it: leave it out, or give a number to"
+                f" '{ctx['all']}'"
+            )
+        case (
+            ConfigValidationErrorKind.RESERVED_RESTIC_OPTION
+            | ConfigValidationErrorKind.RESERVED_BORG_OPTION
+        ):
             return (
                 f"{ctx['option']!r} cannot be set: nbkp sets it itself, or it would"
                 " undo a protection. Choose files with 'exclude'"
@@ -1209,11 +1247,16 @@ def format_validation_problem(
             | ConfigValidationErrorKind.INVALID_RCLONE_PATH
             | ConfigValidationErrorKind.INVALID_RCLONE_OPTION
             | ConfigValidationErrorKind.RESERVED_RCLONE_OPTION
+            | ConfigValidationErrorKind.BORG_URL_WITH_PASSWORD
+            | ConfigValidationErrorKind.RESERVED_BORG_VARIABLE
+            | ConfigValidationErrorKind.INVALID_BORG_OPTION
+            | ConfigValidationErrorKind.RESERVED_BORG_OPTION
             | ConfigValidationErrorKind.RESTIC_URL_WITH_PASSWORD
             | ConfigValidationErrorKind.RESERVED_RESTIC_VARIABLE
             | ConfigValidationErrorKind.INVALID_RESTIC_OPTION
             | ConfigValidationErrorKind.RESERVED_RESTIC_OPTION
             | ConfigValidationErrorKind.RESTIC_WITHIN_IN_WEEKS
+            | ConfigValidationErrorKind.BORG_RULE_WITHOUT_EFFECT
             | ConfigValidationErrorKind.DATABASE_WHAT_TO_DUMP
             | ConfigValidationErrorKind.INVALID_DATABASE_NAME
         ):

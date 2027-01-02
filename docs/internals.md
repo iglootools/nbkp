@@ -28,6 +28,7 @@ graph, see [Architecture](./architecture.md).
   - [Forge Syncs](#forge-syncs)
   - [rclone Syncs](#rclone-syncs)
   - [restic Syncs](#restic-syncs)
+  - [Borg Syncs](#borg-syncs)
   - [Database Syncs](#database-syncs)
   - [Using a Service by Hand](#using-a-service-by-hand)
   - [Rsync Defaults](#rsync-defaults)
@@ -44,6 +45,7 @@ graph, see [Architecture](./architecture.md).
   - [Git syncs](#git-syncs-1)
   - [rclone syncs](#rclone-syncs-1)
   - [restic syncs](#restic-syncs-1)
+  - [Borg syncs](#borg-syncs-1)
   - [Database syncs](#database-syncs-1)
   - [Btrfs snapshot operations](#btrfs-snapshot-operations)
   - [ZFS snapshot operations](#zfs-snapshot-operations)
@@ -1821,7 +1823,7 @@ for these reasons.
 
 | `failure` | Meaning |
 |---|---|
-| `rsync`, `command`, `git`, `listing`, `rclone`, `restic`, `database`, `sentinel-lost`, `credential`, `flush`, `mkdir`, `snapshot`, `symlink`, `orphan-cleanup` | a step failed |
+| `rsync`, `command`, `git`, `listing`, `rclone`, `restic`, `borg`, `database`, `sentinel-lost`, `credential`, `flush`, `mkdir`, `snapshot`, `symlink`, `orphan-cleanup` | a step failed |
 | `inactive`, `dry-run-pending`, `preflight`, `disabled` | the sync was not attempted |
 | `upstream-failed`, `upstream-skipped`, `upstream-disabled` | the sync was cancelled |
 
@@ -2081,7 +2083,7 @@ services:
       id: 2c4e6a80-1b3d-4f5a-9c7e-8d0f2a4b6c8e
       sources:
         - 7f3a1b2c-5d4e-4f60-9a8b-0c1d2e3f4a5b
-  my-repository: # nbkp made up the id, and restic the other one
+  my-repository: # nbkp made up the id, and restic or Borg the other
     id: 1e3f5a70-8c9d-4b2e-a6f4-7b8c9d0e1f2a
     repository-id: 90af9a3fe75d0c1f7b2e4a6c8d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a
     sources:
@@ -2320,10 +2322,10 @@ Something was renamed or removed, or the file belongs to another config.
     files, or when another sync fills it.
   - **The sentinels of nbkp before the lock** named the syncs, and had no id.
     They count as having none.
-- **A repository** has an id of restic already, which is not a UUID. nbkp makes
-  up one, and the lock has both under the name of the service (`Repository`):
-  `id`, and `repository-id` to compare. `check.sh` prints the latter with the
-  first answer of the repository, so nothing more is asked.
+- **A repository** has an id of restic or Borg already, which is not a UUID.
+  nbkp makes up one, and the lock has both under the name of the service
+  (`Repository`): `id`, and `repository-id` to compare. `check.sh` prints the
+  latter with the first answer of the repository, so nothing more is asked.
   - **`init` has nothing to do there.** A `repository-id` that the lock does not
     have is added. Another one is a conflict, which `lock --service` or `--sync`
     accepts. The `id` stays, as it is still what the name of the config is for.
@@ -2800,9 +2802,9 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
   Only rclone's configuration tells, so this is a check and not a config error.
   `check.sh` reads it with `rclone config dump`, and follows the `remote` and
   the `upstreams` of each remote, as an alias, `crypt`, `union` or `combine` has
-  one. Before a restic repository at `rclone:<remote>:<path>` is opened, the
-  same script looks at that remote. It does not see a remote that is only in the
-  environment (`RCLONE_CONFIG_<NAME>_TYPE`), nor one that reaches the host
+  one. Before a restic or Borg repository at `rclone:<remote>:<path>` is opened,
+  the same script looks at that remote. It does not see a remote that is only in
+  the environment (`RCLONE_CONFIG_<NAME>_TYPE`), nor one that reaches the host
   through a server on it, such as SFTP.
 
 - **A folder that does not exist** has its own exit code. For an export, nbkp
@@ -2948,6 +2950,52 @@ wrong password. Why nbkp runs restic itself is in
   such) are unset in the script, and refused in `credentials`.
 - **Generated scripts** do not support restic syncs yet.
 
+### Borg Syncs
+
+A Borg sync (`type: borg`) is made as a [restic sync](#restic-syncs): a script
+on the host that holds the source runs `borg create`, then `borg prune` and
+`borg compact` when it has `retention-rules`. The repository can be at an
+address, or on a volume. Why it is an experiment is in
+[ADR-010](architecture-decision-record.md#adr-010--support-borg-2-as-an-experiment).
+What differs from restic:
+
+- **The beta that nbkp's tests run, or a later version.** Preflight compares it
+  as that of any other program, and Borg 1 is too old. Versions know of betas
+  for that (`versions.py`): `2.0.0b25` comes before `2.0.0rc1`, and that one
+  before `2.0.0`. `mise.toml` and `install-borg.sh` install Borg for the tests.
+- **The id of the repository comes from `borg repo-info --json`**, and the lock
+  has it as that of restic.
+- **The sync finds its archives by a name, a tag and a host**: the slug of the
+  sync, `nbkp`, and the slug of the volume, given in `BORG_HOSTNAME`. The slug
+  is not in the tag, as Borg refuses one of more than ten characters.
+  `--group-by ""` has the rules apply to all of them together.
+- **An empty source is archived like any other**, where restic refuses it. The
+  sentinel tells that the source is the right one, and not what is in it.
+- **A warning of Borg fails the sync**, and nothing is pruned: its exit codes
+  100 to 127 mostly mean that files are missing from the archive. The one that
+  does not is 100, for a file that changed while it was read. restic says
+  nothing of those.
+- **`--files-cache=mtime,size` for a source with snapshots**, for the reason of
+  restic's `--ignore-inode`.
+- **The patterns of `exclude` are not changed.** Borg matches them against the
+  path below the source, as the script starts inside it.
+- **A rule that adds nothing is refused in the config.** After a rule that keeps
+  every day, Borg refuses one for months, but only once the backup is made.
+- **An option is refused by the start of its name too**, since Borg takes
+  `--dry` for `--dry-run`.
+- **Borg is told not to ask.** It would, for a repository whose path changed,
+  which that of a drive does (`BORG_RELOCATED_REPO_ACCESS_IS_OK`), and ssh for
+  the key of an unknown host. That one is given a program to ask that never
+  answers (`SSH_ASKPASS`). `BatchMode` in `BORG_RSH` would do, but with that
+  variable Borg ignores the port in the address, and drops its own keep-alive.
+- **No answer or a refusal.** Borg exits with 2 for both, and prints the error
+  of the library below it, which differs between SSH, SFTP and S3. nbkp knows
+  how each says that nobody answered. Borg tries four times, for up to 20
+  seconds, so the check waits for 30.
+- **Locks.** Borg removes the lock of a killed run by itself, when it ran on the
+  same host. It waits ten minutes for the others.
+- **Generated scripts** do not support Borg syncs yet.
+
 ### Database Syncs
 
 A database sync (`type: database`) runs the dump tools of the database on the
@@ -3009,10 +3057,10 @@ is in [Usage](./usage.md#use-a-service-by-hand).
   one the caller sees.
 - **What belongs to a remote host is refused.** An rclone configuration is on
   the host that runs the sync, and the address of a database is as seen from
-  there. So is a restic repository that is a path, or a remote of rclone. Here,
-  each could lead elsewhere without an error. An rclone configuration that nbkp
-  sends (`send-config-file`) is on this machine, so it is not refused.
-  `find_only_host` decides it.
+  there. So is a restic or Borg repository that is a path, or a remote of
+  rclone. Here, each could lead elsewhere without an error. An rclone
+  configuration that nbkp sends (`send-config-file`) is on this machine, so it
+  is not refused. `find_only_host` decides it.
 
 ### Rsync Defaults
 
@@ -3401,6 +3449,17 @@ host that holds the mirrors:
 | `restic unlock` | Remove the locks that a killed run left |
 | `restic backup . --host <volume> --tag nbkp:<slug> ...` | Add a snapshot; with `--dry-run --no-lock`, only say what it would add |
 | `restic forget --prune --host <volume> --tag nbkp:<slug> --keep-...` | Delete the snapshots that `retention-rules` does not keep, and the data only they used |
+
+### Borg syncs
+
+| Command | Purpose |
+|---|---|
+| `borg --version` | Version check on the hosts of Borg syncs (>= 2.0.0b25) |
+| `borg repo-info` | Ask whether the repository opens, in preflight |
+| `borg create --json --tag nbkp ... <slug> .` | Add an archive; with `--dry-run`, only go through the files |
+| `borg delete aid:<id>` | Delete the archive of a source that had nothing in it |
+| `borg prune --group-by "" -a host:<volume> -a tags:nbkp --keep-... <slug>` | Delete the archives that `retention-rules` does not keep; with `--dry-run --list`, only name them |
+| `borg compact` | Free the space of what was deleted |
 
 ### Database syncs
 

@@ -47,9 +47,9 @@ _err_console = Console(stderr=True)
 _TWO_DEMOS = dedent("""\
     --no-privileged   Without special rights
       Ordinary containers, without access to the devices of your computer.
-      Shows a server behind a bastion, rsync, git, Forgejo, S3, PostgreSQL, restic
-      and a command, hard-link snapshots, and a drive that is missing. Folders
-      stand for the drives.
+      Shows a server behind a bastion, rsync, git, Forgejo, S3, PostgreSQL, restic,
+      Borg 2 and a command, hard-link snapshots, and a drive that is missing.
+      Folders stand for the drives.
 
     --privileged      Everything
       One container gets --privileged, which makes it as powerful as root on the
@@ -172,6 +172,14 @@ def seed_cmd(
             help="Back up to an encrypted restic repository (requires --docker).",
         ),
     ] = True,
+    borg: Annotated[
+        bool,
+        typer.Option(
+            "--borg/--no-borg",
+            help="Back up to an encrypted repository of Borg 2, a beta (requires"
+            " --docker).",
+        ),
+    ] = True,
     command: Annotated[
         bool,
         typer.Option(
@@ -194,8 +202,8 @@ def seed_cmd(
         typer.Option(
             "--credential-provider",
             help="How the LUKS passphrase and the passwords of the database and of the"
-            " restic repository are retrieved at runtime. Only relevant with --luks,"
-            " --database or --restic.",
+            " restic and Borg repositories are retrieved at runtime. Only relevant with"
+            " --luks, --database, --restic or --borg.",
         ),
     ] = CredentialProvider.KEYRING,
     base_dir: Annotated[
@@ -245,6 +253,7 @@ def seed_cmd(
         GraphPart.S3: s3,
         GraphPart.DATABASE: database,
         GraphPart.RESTIC: restic,
+        GraphPart.BORG: borg,
         GraphPart.COMMAND: command,
     }
     parts = frozenset(part for part, wanted in chosen.items() if wanted)

@@ -52,6 +52,11 @@ entry supersedes an old one.
   - [Decision](#decision-8)
   - [Rationale](#rationale-8)
   - [Consequences](#consequences-8)
+- [ADR-010 — Support Borg 2 as an experiment](#adr-010--support-borg-2-as-an-experiment)
+  - [Context](#context-9)
+  - [Decision](#decision-9)
+  - [Rationale](#rationale-9)
+  - [Consequences](#consequences-9)
 <!-- tocstop -->
 
 ## ADR-001 — Support btrfs, ZFS, reflink and hard-link snapshots, and leave out bcachefs and LVM thin
@@ -815,3 +820,50 @@ gaps:
 - **A sync that reads a cloud folder is cancelled when the one that fills it did
   not run,** as it is for a relay on a volume.
 - **A config with a loop through a cloud folder does not load any more.**
+
+## ADR-010 — Support Borg 2 as an experiment
+
+**Date:** 2027-01-01
+
+**Status:** Accepted
+
+### Context
+
+Borg is, with restic, the most used tool that keeps encrypted and deduplicated
+backups. nbkp has restic for that. Borg 1 is stable, and writes to a path or to
+a server that has Borg. Borg 2 also writes to cloud storage and through rclone,
+and has a new repository format, which Borg 1 repositories are copied into. It
+has been in beta since 2022. Each beta can change the commands and the format.
+
+### Decision
+
+- **`borg` is a sync engine** for Borg 2, marked experimental.
+- **Borg 1 is not supported.**
+- **nbkp runs the beta that its tests run, and any later version.** With an
+  older one, the sync is refused before anything is written.
+- **Every check and every run prints a warning** when a sync uses Borg.
+- **It shares with restic** what is not about the tool: where the repository is,
+  its secrets, and that nbkp never creates one.
+
+### Rationale
+
+- **Borg 1 would bring little** that restic does not do, and its support would
+  be thrown away with Borg 2: the commands, the exit codes and the format all
+  differ.
+- **The oldest version that works, and not an exact one.** A newer beta could
+  write what the older one cannot read, or take the same command differently,
+  and an exact version would stop it. But each beta would then need a release of
+  nbkp before anyone could install it, and the same Borg is on servers that nbkp
+  does not control. The warning says to read the release notes first.
+- **A warning, and not a setting that accepts the risk.** A setting is written
+  once and forgotten. The warning stays as long as the risk.
+
+### Consequences
+
+- A user can run a beta that nbkp was never tested with. When one breaks nbkp,
+  the oldest version moves to it in the release that repairs it.
+- A host with both Borgs gives the second another name, which `program` takes.
+- No distribution packages it, so `hosts setup` leaves installing it to the
+  user.
+- **What would reopen it:** the release of Borg 2.0. Then the warning goes. If
+  the betas stop, the engine goes.

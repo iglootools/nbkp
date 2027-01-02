@@ -220,6 +220,23 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
             "The `sync-endpoint` of a repository has no `snapshots`"
         ),
     },
+    "Borg syncs": {
+        Kind.BORG_URL_WITH_PASSWORD: (
+            "No password or key is in the address of a repository: `credentials` has"
+            " its id"
+        ),
+        Kind.RESERVED_BORG_VARIABLE: (
+            "No variable of `credentials` starts with `BORG_`: nbkp sets those"
+        ),
+        Kind.INVALID_BORG_OPTION: "An option is `--name` or `--name=value`",
+        Kind.BORG_RULE_WITHOUT_EFFECT: (
+            "No rule of `retention-rules` comes after one that is `all`"
+        ),
+        Kind.RESERVED_BORG_OPTION: (
+            "No option is one that nbkp sets, or that would choose other files, nor the"
+            " start of such a name, which Borg takes for the whole of it"
+        ),
+    },
     "restic syncs": {
         Kind.RESTIC_URL_WITH_PASSWORD: (
             "No password is in the address of a repository: `credentials` has its id"

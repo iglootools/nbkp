@@ -1,0 +1,83 @@
+services:
+  new-borg:
+    type: borg
+    sync-endpoint: new-borg-folder
+    credential-id: new-borg
+  new-restic:
+    type: restic
+    sync-endpoint: new-restic-folder
+    credential-id: new-restic
+
+sync-endpoints:
+  # Each of these four folders holds a repository, in its folder `repository`.
+  old-restic:
+    volume: old-drive
+    subdir: restic
+  old-borg:
+    volume: old-drive
+    subdir: borg
+  new-borg-folder:
+    volume: new-drive
+    subdir: borg
+  new-restic-folder:
+    volume: new-drive
+    subdir: restic
+  # The stage: plain files, and a snapshot of each version that went through.
+  from-restic:
+    volume: laptop
+    subdir: migration/from-restic
+    snapshots:
+      engine: reflink # APFS, XFS or btrfs
+  from-borg:
+    volume: laptop
+    subdir: migration/from-borg
+    snapshots:
+      engine: reflink
+
+syncs:
+  # From restic to Borg 2
+  restore-from-restic:
+    type: command
+    source: old-restic
+    destination: from-restic
+    command:
+      - restic
+      - --repo
+      - "{source}/repository"
+      - restore
+      - latest # or the ID of an older snapshot
+      - --target
+      - "{destination}"
+      - --delete # what an earlier version left in the stage
+    credentials:
+      RESTIC_PASSWORD: old-restic
+  restic-to-borg:
+    type: borg
+    source: from-restic
+    destination: new-borg
+
+  # From Borg 2 to restic
+  restore-from-borg:
+    type: command
+    source: old-borg
+    destination: from-borg
+    command:
+      - sh
+      - -euc
+      - |
+        export BORG_REPO="$1/repository"
+        # Or the ID of an older archive.
+        archive=$(borg repo-list --last 1 --format "{id}")
+        cd "$2"
+        find . -mindepth 1 -delete # what an earlier version left in the stage
+        borg extract "aid:$archive"
+      - sh
+      - "{source}"
+      - "{destination}"
+    requires: [borg]
+    credentials:
+      BORG_PASSPHRASE: old-borg
+  borg-to-restic:
+    type: restic
+    source: from-borg
+    destination: new-restic

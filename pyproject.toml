@@ -374,7 +374,7 @@ containers = ["nbkp.syncengine"]
 layers = [
   "engines",
   "forge",
-  "rsync | command | git | rclone | restic | database",
+  "rsync | command | git | rclone | restic | borg | database",
   "repository",
   "bounded | configfile | host",
   "paths | process | script | service | versions",

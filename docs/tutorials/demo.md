@@ -2,8 +2,8 @@
 
 For someone who wants to see what nbkp can do before giving it their own files.
 One command starts a backup server in Docker, with drives, a database, a git
-server, cloud storage and a restic repository of its own. You back up to it,
-plug in a drive that was missing, and remove it all at the end.
+server, cloud storage, and restic and Borg repositories of its own. You back up
+to it, plug in a drive that was missing, and remove it all at the end.
 
 **To see it live on your computer now**, with nothing to install but Docker, run
 it [with Docker Compose](#see-it-live-with-docker-compose).
@@ -37,8 +37,8 @@ image,
 [ghcr.io/iglootools/nbkp-demo](https://github.com/iglootools/nbkp/pkgs/container/nbkp-demo),
 for Intel, AMD and ARM computers, Apple silicon included. There are two demos to
 pick from. Both have a server behind a bastion, rsync, git, a Forgejo account,
-S3, a PostgreSQL database, restic, a command, hard-link snapshots, and a drive
-that is missing.
+S3, a PostgreSQL database, restic, Borg 2, a command, hard-link snapshots, and a
+drive that is missing.
 
 | | `demo` | `demo-privileged` |
 |---|---|---|
@@ -73,7 +73,7 @@ installed on your computer. In the shell of `demo-privileged`, start at
 - `"$CFG"` stands for `/tmp/nbkp-demo`
 - `ssh backup-server` stands for `docker exec nbkp-demo`, and
   `ssh backup-server sudo` in [step 6](#6-plug-the-missing-drive-in)
-- the password of restic goes after the server:
+- the password of restic or Borg goes after the server:
   `ssh backup-server RESTIC_PASSWORD=test-passphrase restic …`
 
 ## What you will have
@@ -87,10 +87,11 @@ src-local-bare
 dst-local-bare ◄──────────────────────────────────────────────────────────┼── (back to you)
                                                                           ├─► a wrong drive
                                                                           ├─► S3
-                                                                          └─► restic
+                                                                          ├─► restic
+                                                                          └─► Borg 2
                                   two git repositories ─► a mirror ─► the drive
                                   a Forgejo account    ─► a mirror ─► the drive
-                                  a PostgreSQL database ─► a dump  ─► S3, and restic
+                                  a PostgreSQL database ─► a dump  ─► S3, restic and Borg 2
                                   a command            ─► a list   ─► the drive
 ```
 
@@ -105,16 +106,17 @@ dst-local-bare ◄────────────────────�
 | `dump-database` | a PostgreSQL dump |
 | `upload-files-to-s3`, `upload-databases-to-s3` | the latest snapshot, copied to cloud storage with rclone |
 | `back-up-files-to-restic`, `back-up-databases-to-restic` | the same snapshots, in an encrypted [restic](https://restic.net) repository. It is on the same server to keep the demo small: yours belongs [somewhere else](restic-b2.md) |
+| `back-up-files-to-borg`, `back-up-databases-to-borg` | the same again, in a repository of [Borg 2](https://www.borgbackup.org), a beta: nbkp prints a warning at each run. [On a server of its own](borg-server.md), it can refuse to delete |
 | `list-packages`, `copy-packages-to-drive` | [a command of your own](../config-reference.md#syncsslug--command-sync), for what nbkp has no sync for: here, it lists the packages installed on the server. Its result is then backed up like any other folder |
 | `drive-plugged-in`, `drive-missing`, `drive-wrong` | a drive that is there, one that is not, and another disk where a third belongs |
 
-<!-- BEGIN BACKUP GRAPH: demo (config: 1f32aef4d4b94ebf, by: iglootools-nbkp tutorial-graphs update) -->
+<!-- BEGIN BACKUP GRAPH: demo (config: f8520c6e325a7345, by: iglootools-nbkp tutorial-graphs update) -->
 
 ![The backup graph of demo](../images/backup-graphs/demo.svg)
 
 The same graph during a run:
 
-<https://github.com/user-attachments/assets/8cd06b78-9e86-4375-ae42-f27afc4786b8>
+<https://github.com/user-attachments/assets/055101ea-8a62-4aff-8a5e-aa77a2d56c04>
 
 <!-- END BACKUP GRAPH: demo -->
 
@@ -153,13 +155,14 @@ minutes. With `--no-privileged`, it starts the other demo of
 one you want. It then writes a config and a few files in `/tmp/nbkp-demo`, and
 prints the commands to try. The next steps are the main ones.
 
-`--credential-provider env` has nbkp read the three passwords from the
+`--credential-provider env` has nbkp read the four passwords from the
 environment instead of your keyring. They are not secret:
 
 ```bash
 export NBKP_PASSPHRASE_TEST_LUKS=test-passphrase
 export NBKP_PASSPHRASE_DEMO_DATABASE=test-passphrase
 export NBKP_PASSPHRASE_DEMO_RESTIC=test-passphrase
+export NBKP_PASSPHRASE_DEMO_BORG=test-passphrase
 ```
 
 ### 3. Read the config
@@ -189,7 +192,8 @@ database-server
 └── dump-database -> ep-databases
     └── snapshot-ep-databases -> ep-databases-in-place-snapshots (reflink, keep 5 last)
         ├── upload-databases-to-s3 -> s3
-        └── back-up-databases-to-restic -> ep-restic
+        ├── back-up-databases-to-restic -> ep-restic
+        └── back-up-databases-to-borg -> ep-borg
 ep-src-local-bare
 └── snapshot-ep-src-local-bare -> ep-src-local-bare-in-place-snapshots (reflink, keep 5 last)
     └── step-1 -> ep-stage-local-hl (hard-link, keep 5 last)
@@ -204,7 +208,8 @@ ep-src-local-bare
                             ├── copy-to-drive-missing -> ep-drive-missing
                             ├── copy-to-drive-wrong -> ep-drive-wrong
                             ├── upload-files-to-s3 -> s3
-                            └── back-up-files-to-restic -> ep-restic
+                            ├── back-up-files-to-restic -> ep-restic
+                            └── back-up-files-to-borg -> ep-borg
 forge
 └── mirror-forge -> ep-forge
     └── snapshot-ep-forge -> ep-forge-in-place-snapshots (btrfs, keep 5 last)
@@ -274,7 +279,8 @@ ep-src-local-bare
                             ├── ⚠ copy-to-drive-missing -> ep-drive-missing
                             ├── ⚠ copy-to-drive-wrong -> ep-drive-wrong
                             ├── ✓ upload-files-to-s3 -> s3
-                            └── ✓ back-up-files-to-restic -> ep-restic
+                            ├── ✓ back-up-files-to-restic -> ep-restic
+                            └── ✓ back-up-files-to-borg -> ep-borg
 ```
 
 The two drives were skipped, everything else was backed up, and the run
@@ -327,6 +333,18 @@ c027d141  2027-01-01 21:57:05  stage-remote-services-xfs  nbkp:back-up-databases
 0ecbf615  2027-01-01 21:57:09  stage-remote-hl-snapshots  nbkp:back-up-files-to-restic      60 B
 -----------------------------------------------------------------------------------------------------
 2 snapshots
+```
+
+So does Borg, which calls them archives:
+
+```bash
+docker exec -e BORG_PASSPHRASE=test-passphrase nbkp-demo \
+  borg -r /srv/xfs-backups/services/borg/repository repo-list
+```
+
+```text
+9564491e  Sat, 2027-01-02 02:27:22 +0000  back-up-databases-to-borg  nbkp        testuser    stage-remote-services-xfs
+2377423a  Sat, 2027-01-02 02:27:28 +0000  back-up-files-to-borg  nbkp        testuser    stage-remote-hl-snapshots
 ```
 
 The command wrote its list, which the drive has a copy of:

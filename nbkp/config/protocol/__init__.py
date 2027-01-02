@@ -1,6 +1,7 @@
 """The pydantic schema of the nbkp config files."""
 
 from nbkp.config.protocol.base import ConfigModel
+from nbkp.config.protocol.borg import BorgRetentionConfig, BorgSyncConfig
 from nbkp.config.protocol.config import (
     PASSPHRASE_ENV_PREFIX,
     Config,
@@ -45,6 +46,7 @@ from nbkp.config.protocol.retention import (
     RetentionRule,
 )
 from nbkp.config.protocol.service import (
+    BorgService,
     DatabaseService,
     ForgejoService,
     ForgeKind,
@@ -146,6 +148,9 @@ __all__ = [
     "ApfsMountConfig",
     "BaseMountConfig",
     "BaseSyncConfig",
+    "BorgRetentionConfig",
+    "BorgService",
+    "BorgSyncConfig",
     "CalendarDuration",
     "CloudFolder",
     "CommandSyncConfig",

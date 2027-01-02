@@ -14,6 +14,9 @@ from enum import StrEnum, auto
 
 from nbkp.config import (
     REPOSITORY_DIR,
+    BorgRetentionConfig,
+    BorgService,
+    BorgSyncConfig,
     CommandSyncConfig,
     Config,
     CredentialId,
@@ -69,6 +72,7 @@ RCLONE_CONFIG = ".config/nbkp-demo/rclone.conf"
 """That configuration, below the home directory on the storage host."""
 
 RESTIC_CREDENTIAL = CredentialId("demo-restic")
+BORG_CREDENTIAL = CredentialId("demo-borg")
 
 PACKAGES_FILE = "packages.txt"
 """What the command of the demo writes: the packages that the storage host has."""
@@ -81,6 +85,7 @@ SERVICES_IN_FOLDER = f"{REMOTE_BACKUP_PATH}/services"
 """Where both are without special rights, for hard links to take their snapshots."""
 
 RESTIC_REPOSITORY = f"{SERVICES_ON_XFS}/restic/{REPOSITORY_DIR}"
+BORG_REPOSITORY = f"{SERVICES_ON_XFS}/borg/{REPOSITORY_DIR}"
 
 DRIVE_PLUGGED_IN = VolumeSlug("drive-plugged-in")
 DRIVE_MISSING = VolumeSlug("drive-missing")
@@ -106,6 +111,8 @@ _FORGE = ServiceSlug("forge")
 _DATABASE_SERVER = ServiceSlug("database-server")
 _RESTIC = ServiceSlug("restic")
 _RESTIC_FOLDER = SyncEndpointSlug("ep-restic")
+_BORG = ServiceSlug("borg")
+_BORG_FOLDER = SyncEndpointSlug("ep-borg")
 
 
 class GraphPart(StrEnum):
@@ -117,6 +124,7 @@ class GraphPart(StrEnum):
     S3 = auto()
     DATABASE = auto()
     RESTIC = auto()
+    BORG = auto()
     COMMAND = auto()
 
 
@@ -174,9 +182,10 @@ def extend_chain_config(
     Return *chain*, of ``build_chain_config``, with what each of *parts* backs up.
 
     The parts meet, when both are there: the drive gets the mirrors of the git and forge
-    parts and what the command writes, and the S3 server and the restic repository the
-    dumps of the database. *drives* is for the drives part, and *forge_url*, where this
-    computer reaches Forgejo, for the forge part: each is left out without it.
+    parts and what the command writes, and the S3 server and the repositories of restic
+    and Borg the dumps of the database. *drives* is for the drives part, and
+    *forge_url*, where this computer reaches Forgejo, for the forge part: each is left
+    out without it.
     *rsync_options* and *retention_rules* are those of the chain.
 
     Without *privileged*, the storage host mounts nothing: the parts keep hard-link
@@ -205,6 +214,7 @@ def extend_chain_config(
         ),
         *([_s3(dumps=dumps)] if GraphPart.S3 in parts else []),
         *([_restic(dumps_place, dumps=dumps)] if GraphPart.RESTIC in parts else []),
+        *([_borg(dumps_place, dumps=dumps)] if GraphPart.BORG in parts else []),
     ]
     # Built again rather than copied, for its references to be checked.
     return Config(
@@ -564,6 +574,47 @@ def _restic(place: _Place, *, dumps: bool) -> _Fragment:
                     source=source,
                     retention_rules=ResticRetentionConfig(last=5),
                     # The password goes to the storage host, where restic runs.
+                    allow_remote=True,
+                )
+                for name, source in (
+                    ("files", _CHAIN_FILES),
+                    *([("databases", _DUMPS)] if dumps else []),
+                )
+            ),
+        ),
+    )
+
+
+def borg_repository(*, privileged: bool) -> str:
+    """Return the folder of the storage host where the Borg repository is."""
+    return (
+        BORG_REPOSITORY if privileged else f"{SERVICES_IN_FOLDER}/borg/{REPOSITORY_DIR}"
+    )
+
+
+def _borg(place: _Place, *, dumps: bool) -> _Fragment:
+    """Back up what :func:`_restic` does, to a Borg repository."""
+    return _Fragment(
+        volumes={place.volume.slug: place.volume},
+        sync_endpoints={
+            _BORG_FOLDER: place.for_repository(_BORG_FOLDER, "borg"),
+        },
+        services={
+            _BORG: BorgService(
+                slug=_BORG,
+                type="borg",
+                sync_endpoint=_BORG_FOLDER,
+                credential_id=BORG_CREDENTIAL,
+            ),
+        },
+        syncs=_by_slug(
+            *(
+                BorgSyncConfig(
+                    slug=f"back-up-{name}-to-borg",
+                    source=source,
+                    destination=_BORG,
+                    retention_rules=BorgRetentionConfig(last=5),
+                    # The password goes to the storage host, where Borg runs.
                     allow_remote=True,
                 )
                 for name, source in (

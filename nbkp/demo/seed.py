@@ -33,12 +33,14 @@ from nbkp.credentials import CredentialFn, no_credential_fn
 from nbkp.demo.graph import (
     DriveUuids,
     GraphPart,
+    borg_repository,
     extend_chain_config,
     restic_repository,
     without_btrfs,
     without_wrong_drive,
 )
 from nbkp.demo.hosts import (
+    create_borg_repository,
     create_drives,
     create_restic_repository,
     mix_up_drive_folders,
@@ -263,10 +265,15 @@ _START_DATABASE = SeedStep(
     "start PostgreSQL",
     "start PostgreSQL in the storage container",
 )
-_CREATE_REPOSITORY = SeedStep(
+_CREATE_RESTIC_REPOSITORY = SeedStep(
     "Creating restic repository...",
     "create restic repository",
     "create a restic repository in the storage container",
+)
+_CREATE_BORG_REPOSITORY = SeedStep(
+    "Creating Borg repository...",
+    "create Borg repository",
+    "create a Borg repository in the storage container",
 )
 _CREATE_DRIVES = SeedStep(
     "Creating drives...",
@@ -296,7 +303,9 @@ _SEED_VOLUMES = SeedStep(
 
 
 ALL_PARTS = frozenset(GraphPart)
-_PARTS_WITH_A_PASSWORD = frozenset({GraphPart.DATABASE, GraphPart.RESTIC})
+_PARTS_WITH_A_PASSWORD = frozenset(
+    {GraphPart.DATABASE, GraphPart.RESTIC, GraphPart.BORG},
+)
 
 
 def seed_steps(
@@ -318,7 +327,8 @@ def seed_steps(
         _WAIT_STORAGE,
         *([_READ_LUKS] if encrypted else []),
         *(step for part, step, _ in _SERVICES if part in parts),
-        *([_CREATE_REPOSITORY] if GraphPart.RESTIC in parts else []),
+        *([_CREATE_RESTIC_REPOSITORY] if GraphPart.RESTIC in parts else []),
+        *([_CREATE_BORG_REPOSITORY] if GraphPart.BORG in parts else []),
         *([_CREATE_DRIVES] if drives and privileged else []),
         *([_MOUNT] if mounts else []),
         _SEED_VOLUMES,
@@ -661,9 +671,7 @@ def _extend(
     """Return *chain* with *parts*, once what they need on the storage host is there."""
     storage = containers.storage
     _start_services(storage, parts, steps)
-    if GraphPart.RESTIC in parts:
-        with steps.run(_CREATE_REPOSITORY):
-            create_restic_repository(storage, restic_repository(privileged=privileged))
+    _create_repositories(storage, parts, steps, privileged=privileged)
     return extend_chain_config(
         chain,
         parts,
@@ -688,6 +696,33 @@ def _start_services(
         if part in parts:
             with steps.run(step):
                 start(storage)
+
+
+def _create_repositories(
+    storage: SshEndpoint,
+    parts: Collection[GraphPart],
+    steps: _Steps,
+    *,
+    privileged: bool,
+) -> None:
+    """Create those of restic and Borg that *parts* has."""
+    for part, step, create, path in (
+        (
+            GraphPart.RESTIC,
+            _CREATE_RESTIC_REPOSITORY,
+            create_restic_repository,
+            restic_repository,
+        ),
+        (
+            GraphPart.BORG,
+            _CREATE_BORG_REPOSITORY,
+            create_borg_repository,
+            borg_repository,
+        ),
+    ):
+        if part in parts:
+            with steps.run(step):
+                create(storage, path(privileged=privileged))
 
 
 def _create_drives(storage: SshEndpoint, steps: _Steps) -> DriveUuids:

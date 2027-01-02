@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum, auto
 
 from nbkp.config import (
+    BorgSyncConfig,
     CommandSyncConfig,
     Config,
     CredentialId,
@@ -24,7 +25,8 @@ from nbkp.config import (
     InPlaceSnapshotSyncConfig,
     RcloneService,
     RcloneSyncConfig,
-    ResticService,
+    RepositoryService,
+    RepositorySyncConfig,
     ResticSyncConfig,
     RetentionConfig,
     RsyncSyncConfig,
@@ -53,6 +55,7 @@ from nbkp.snapshotengine.common import (
 from nbkp.snapshotengine.directories import build_mkdir_snapshot_args
 from nbkp.snapshotengine.reflink import engine as reflink
 from nbkp.snapshotengine.zfs import engine as zfs
+from nbkp.syncengine.borg import engine as borg
 from nbkp.syncengine.command.command import build_command, describe_command
 from nbkp.syncengine.database import engine as database
 from nbkp.syncengine.forge import mirroring as forge
@@ -352,6 +355,12 @@ def _transfer_summary(
                 config,
                 resolved_endpoints=resolved_endpoints,
             )
+        case BorgSyncConfig():
+            return borg.describe_backup(
+                sync,
+                config,
+                resolved_endpoints=resolved_endpoints,
+            )
         case RcloneSyncConfig():
             return rclone.describe_transfer(
                 sync,
@@ -392,8 +401,8 @@ def _planned_credentials(
                 if password_id is not None
                 else [],
             )
-        case ResticSyncConfig():
-            return config.service_of(sync, ResticService).secret_variables
+        case RepositorySyncConfig():
+            return config.service_of(sync, RepositoryService).secret_variables
         case DatabaseSyncConfig() if config.service_slug(sync) is not None:
             password_id = config.service_of(sync, DatabaseService).credential_id
             return dict[str, CredentialId](
@@ -427,6 +436,7 @@ def _transfer_args(
             | ForgeSyncConfig()
             | RcloneSyncConfig()
             | ResticSyncConfig()
+            | BorgSyncConfig()
             | DatabaseSyncConfig()
             | InPlaceSnapshotSyncConfig()
         ):

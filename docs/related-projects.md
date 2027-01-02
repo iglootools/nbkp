@@ -51,9 +51,9 @@ If something here is wrong, or a project is missing, please
 ## What nbkp Adds to Your Tools
 
 nbkp coordinates backup tools. It does not replace them. rsync, rclone, restic,
-git, the dump tools of your databases, your filesystem and your keyring each do
-their own job. nbkp decides whether each copy can run now, in which order, and
-what happens when one fails.
+Borg, git, the dump tools of your databases, your filesystem and your keyring
+each do their own job. nbkp decides whether each copy can run now, in which
+order, and what happens when one fails.
 
 You need only the tools of the syncs you write. A config with one rsync sync
 needs only rsync.
@@ -63,6 +63,7 @@ needs only rsync.
 | Files | rsync copies what changed | It runs only when [both sides are proven to be there](features.md#volume-safety), and keeps [snapshots](features.md#snapshots) |
 | Cloud storage | rclone knows each provider | A cloud out of reach is skipped, not a failure. An unplugged drive never empties the copy in the cloud |
 | Encrypted history in the cloud | restic encrypts, stores each piece of data once, and deletes old snapshots | The repository is never filled from an absent or empty source, and a backup that misses files deletes no older one |
+| A server that cannot delete | Borg 2, **a beta**, encrypts as restic does, and the Borg on the server can refuse deletions | It runs only when the source is proven to be there, and a backup that misses files deletes no older one. A warning at each run, for as long as Borg 2 is a beta |
 | Repositories | git copies one repository | Every repository of an account, new ones included. The copy of one that was deleted is kept |
 | Databases | `pg_dump` and others write a dump | Every database of a server. A dump that fails leaves the last good one |
 | History | btrfs, ZFS and others share unchanged data | A snapshot after each successful sync, and the old ones pruned |
@@ -97,6 +98,9 @@ order for that:
 | restic | Only restic can read the backup, and only with its password | An rsync copy of the same files on a drive, which opens without either |
 | rsync | The copy has one version of each file | [Snapshots](features.md#snapshots-of-a-backup) of the copy, or a restic repository made from the same source |
 | rclone | One version of each file too, unless the cloud keeps older ones | For files that live in a cloud: an import to a drive that keeps snapshots |
+| restic, without its own server program | Whoever has the laptop can delete the backup, unless the storage keeps what was deleted | A [Borg 2 repository](tutorials/borg-server.md) of the same files, on a server that refuses deletions |
+| Borg 2 | It is a beta, and may damage what it stores | A restic repository, or an rsync copy, of the same files |
+| restic and Borg 2 | Neither reads the repositories of the other | A [migration](tutorials/restic-borg-migration.md): a command restores, a folder with snapshots holds the files, and the other tool backs them up |
 | git | A mirror follows its server, and drops a branch that was deleted there | Snapshots of the mirrors, which still have it |
 | `pg_dump` and others | A dump is one file, next to the database it came from | rsync, rclone or restic, which take the dump elsewhere once it has succeeded |
 | btrfs, ZFS and reflinks | A snapshot is lost with its drive | Any sync, which copies the snapshot to another drive or a cloud |
@@ -109,18 +113,27 @@ copies at home, which are faster to restore from. To
 [check or restore](usage.md#use-a-service-by-hand) a repository, run restic
 itself: nbkp does neither, and restic needs no nbkp.
 
+**With Borg 2, this is a second opinion.** nbkp runs it as it runs restic: the
+same drives, passwords, checks and order, and the same source, which both can
+back up in one run. So you can try Borg 2 beside the restic backup that you rely
+on, without a second setup. nbkp adds what Borg leaves to you: it gives Borg the
+passphrase, never prunes after an incomplete backup, and stops when the
+repository at the address is not the one of the runs before. It
+[does not check or restore](usage.md#encrypted-backups-with-borg-2) this one
+either: run Borg itself.
+
 ### What nbkp leaves to you and your tools
 
 - **Your data stays in formats you can read without nbkp:** folders, git
   repositories, dumps, and whatever rclone writes. To restore, copy the files
-  back. A restic repository is encrypted, and restic restores it.
+  back. A restic or Borg repository is encrypted, and that tool restores it.
 - **nbkp runs only when it is started, and starts no service.** A program that
   has to be running, such as MEGAcmd or a database, is yours to start, with
   systemd or launchd for instance.
 - **Accounts stay in the tool that uses them**, such as rclone's own
   configuration.
-- **nbkp encrypts nothing itself.** LUKS, VeraCrypt, macOS, restic or rclone's
-  `crypt` do.
+- **nbkp encrypts nothing itself.** LUKS, VeraCrypt, macOS, restic, Borg or
+  rclone's `crypt` do.
 
 ## Projects nbkp Integrates
 
@@ -136,6 +149,7 @@ the [architecture](architecture.md).
 | [git](https://git-scm.com/) | mirror repositories | A mirror has the whole history, and is itself a git repository |
 | [rclone](https://rclone.org/) | copy from and to cloud storage | It knows more than 70 providers, and keeps the accounts in its own encrypted configuration. Its `crypt` remotes encrypt |
 | [restic](https://restic.net/) | back up to an encrypted repository | It keeps older versions on a storage that is not trusted, and stores each piece of data once. It writes to cloud storage directly |
+| [Borg 2](https://www.borgbackup.org/), **a beta** | back up to an encrypted repository | It is there to be tried: [what it adds to restic](#restic-or-borg-2) |
 | `pg_dump`, `mysqldump`, `mariadb-dump`, `sqlite3` | dump databases | They come with each database, which restores what they write |
 | [PyGithub](https://github.com/PyGithub/PyGithub) | list the repositories of a GitHub account | git can copy a repository, but not find out which ones exist |
 
@@ -161,6 +175,44 @@ Both can encrypt what goes to a cloud:
 
 On a storage that keeps no dates, such as MEGA, prefer restic:
 [what `crypt` misses there](usage.md#encrypted-copies-with-rclone-crypt).
+
+#### restic or Borg 2
+
+Use restic. ⚠️ Borg 2 is a beta, and so is nbkp's support for it: a bug can
+damage the repository, and the next beta may not read it. Borg's own authors
+advise against a beta for backups that matter.
+
+Both encrypt, keep a history and store each piece of data once. Try Borg 2, next
+to another backup, when one of these counts:
+
+- **A server that cannot delete.** With Borg on the server, its SSH key can be
+  limited to adding archives, so that a stolen laptop cannot erase the backup:
+  [the tutorial](tutorials/borg-server.md). restic needs its own server program
+  for that.
+- **Your tools are Borg's**, and you want to be ready for its next version.
+
+**Borg 2 reaches no storage that restic does not.** The difference is how it
+talks to a server:
+
+| Where the repository is | restic | Borg 2 |
+|---|---|---|
+| A folder or a drive | yes | yes |
+| A server, over SFTP | yes | yes |
+| A server, over SSH, with the tool on it too | no | yes, `ssh://` |
+| A server, over HTTP | yes, with [rest-server](https://github.com/restic/rest-server) | yes, with the server of Borg's own storage library |
+| S3 and what speaks its API, Backblaze B2 | yes | yes |
+| Azure, Google Cloud Storage, OpenStack Swift | yes | no |
+| What rclone knows, such as MEGA or kDrive | yes | yes |
+
+You can change your mind:
+[a one-off graph moves a backup](tutorials/restic-borg-migration.md) from one to
+the other.
+
+**Borg 1 is not supported.** It writes to a path or to a server that has Borg
+only, which restic does too, and Borg 2 cannot continue its repositories: it
+copies them into a new one.
+[ADR-010](architecture-decision-record.md#adr-010--support-borg-2-as-an-experiment)
+has the whole argument.
 
 ### To unlock and mount drives
 
@@ -201,14 +253,9 @@ is being considered, and are the place to ask for one.
   restic, with a graphical interface too. It writes to cloud storage directly.
   It would fit the way restic does. Not done yet because restic covers the same
   need, and is used more.
-- **[BorgBackup](https://www.borgbackup.org/)** — the same kind of repository,
-  with good compression. Borg 1 only writes to a local path, or to a server that
-  has Borg, over SSH. Borg 2, which also writes to cloud storage, is still in
-  beta, and its repositories may change before it is released.
 - **[Vykar](https://vykar.borgbase.com/)** — a more recent tool of the same
   kind, written in Rust, with a desktop application and a scheduler. It has a
-  repository format of its own. Kopia and Borg, which more people use, would
-  come first.
+  repository format of its own. Kopia, which more people use, would come first.
 - **[Clevis](https://github.com/latchset/clevis)** and
   **[Tang](https://github.com/latchset/tang)** — they unlock a LUKS drive when a
   condition holds, such as another server answering on the network. Today, the
@@ -299,9 +346,9 @@ absent.
   needs the whole chain. restic has no such chain, which is one reason nbkp uses
   it instead.
 
-Kopia, Borg and Vykar belong here too. They are
-[above](#projects-nbkp-could-integrate), since nbkp could run them the way it
-runs restic.
+Kopia, Borg and Vykar belong here too. They are above, since nbkp
+[runs Borg 2](#restic-or-borg-2), and
+[could run](#projects-nbkp-could-integrate) the others, the way it runs restic.
 
 ### For snapshots
 

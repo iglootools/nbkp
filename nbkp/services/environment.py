@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from nbkp.config import (
+    BorgService,
     Config,
     CredentialId,
     DatabaseService,
@@ -88,6 +89,14 @@ def _variables_of(
                 "RCLONE_PASSWORD_COMMAND": (
                     SecretCommand(credential_id) if credential_id is not None else None
                 ),
+            }
+        case BorgService():
+            return {
+                "BORG_REPO": service.repository or repository,
+                **{
+                    name: Secret(variable_id)
+                    for name, variable_id in service.secret_variables.items()
+                },
             }
         case ResticService():
             return {

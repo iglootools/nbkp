@@ -1,0 +1,9 @@
+# The documents of a laptop, which go to a server at home, encrypted by Borg 2, a beta.
+# docs/tutorials/borg-server.md builds this step by step.
+
+credential-provider: keyring
+
+volumes:
+  laptop:
+    type: local
+    path: "~" # your home folder

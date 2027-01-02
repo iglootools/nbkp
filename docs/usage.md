@@ -53,6 +53,7 @@ Some features are still experimental: before choosing one, look up its level in
   - [Cloud storage, with rclone](#cloud-storage-with-rclone)
   - [Encrypted copies, with rclone crypt](#encrypted-copies-with-rclone-crypt)
   - [Encrypted backups, with restic](#encrypted-backups-with-restic)
+  - [Encrypted backups, with Borg 2](#encrypted-backups-with-borg-2)
   - [Databases](#databases)
   - [Commands of your own](#commands-of-your-own)
 - [Use a service by hand](#use-a-service-by-hand)
@@ -627,7 +628,7 @@ Keyring. They are never in the config file, which only names them:
 | [Git over HTTPS](#git-over-https) | A token that reads the repositories | `credential-id` of the sync |
 | [Cloud storage](#cloud-storage-with-rclone) | The password of rclone's own config | `credential-id` of the service |
 | [An encrypted copy](#encrypted-copies-with-rclone-crypt) | The same: that config has the password and the salt | `credential-id` of the service |
-| [A restic repository](#encrypted-backups-with-restic) | The password that encrypts it | `credential-id` of the service |
+| [A restic repository](#encrypted-backups-with-restic), or [a Borg one](#encrypted-backups-with-borg-2) | The password that encrypts it | `credential-id` of the service |
 | The storage of that repository | Its keys, such as those of a bucket | `credentials` of the service |
 | [A database](#databases) | The password of a user that can only read | `credential-id` of the service |
 | [A command](#commands-of-your-own) | Whatever the command needs | `credentials` of the sync |
@@ -977,6 +978,103 @@ drive, and skips the sync when it is absent. The repository is the directory
 repository, run `nbkp preflight troubleshoot` with the drive connected. It
 prints the commands, which mount the drive first.
 
+### Encrypted backups, with Borg 2
+
+⚠️ **Borg 2 is a beta: do not make this your only backup.** A bug can damage the
+repository. The next beta may not read it, and you would then start again from
+an empty one. For a backup to rely on,
+[use restic](#encrypted-backups-with-restic).
+
+1. Install version 2.0.0b25 or a later one on the host that holds the source. No
+   distribution has it. Take the `.tgz` for the system from
+   [the release](https://github.com/borgbackup/borg/releases/tag/2.0.0b25): the
+   single file works too, but takes seconds to start. For a Debian 13 or Ubuntu
+   24.04 server:
+
+   ```bash
+   curl -fLO https://github.com/borgbackup/borg/releases/download/2.0.0b25/borg-linux-glibc239-x86_64-gh.tgz
+   gh attestation verify borg-linux-glibc239-x86_64-gh.tgz -R borgbackup/borg
+   sudo mkdir -p /opt/borg2
+   sudo tar -xzf borg-linux-glibc239-x86_64-gh.tgz -C /opt/borg2 --strip-components=1
+   sudo ln -s /opt/borg2/borg.exe /usr/local/bin/borg2
+   ```
+
+2. Choose a long passphrase, keep a copy of it outside of this machine, and
+   store it: `keyring set nbkp docs-borg`.
+
+3. Add the service and the sync. This one keeps its repository on a drive, in
+   the directory `repository` of a sync endpoint:
+
+   ```yaml
+   services:
+     docs-on-drive:
+       type: borg
+       sync-endpoint: docs-on-usb    # without snapshots
+       credential-id: docs-borg
+   syncs:
+     docs-to-drive:
+       type: borg
+       program: borg2
+       source: docs
+       destination: docs-on-drive
+       retention-rules:
+         daily: 30
+         monthly: 12
+   ```
+
+   For one that is elsewhere, replace `sync-endpoint` with its address, such as
+   `repository: ssh://backup@nas.local//srv/borg/docs`. The server then needs
+   Borg 2 too, in the same version, named `borg`. With a single `/` after the
+   host, the path starts at the home directory there.
+
+4. With the drive connected, prepare the directory for the repository:
+   `nbkp init --sync docs-to-drive`.
+
+5. Create the repository, once: run `nbkp preflight troubleshoot`, which prints
+   the command.
+
+6. Run `nbkp preflight check`, which opens the repository.
+
+The first run records the id of the repository in `nbkp.lock`. nbkp then backs
+up to no other one. If you replace the repository, accept the new one with
+`nbkp lock --service docs-on-drive`.
+
+To look into the repository or restore from it, use `borg2` itself:
+
+```bash
+nbkp services exec docs-on-drive -- borg2 repo-list
+nbkp services exec docs-on-drive -- borg2 extract aid:1b2725c2 documents/letter.odt
+```
+
+`extract` writes below the current directory. Check the repository from time to
+time, as nbkp does not: `borg2 check --verify-data`, in the same way.
+
+**Before you install another beta**, read
+[its release notes](https://github.com/borgbackup/borg/releases). nbkp takes any
+version from 2.0.0b25 on, also one that it was never tested with, and does not
+stop you. If it cannot read your repository, give the service a new one and keep
+the old one, with the Borg that reads it, for as long as you need it.
+
+**From Borg 1**, create a new repository, and have Borg 2 copy the archives into
+it:
+[`borg transfer`](https://borgbackup.readthedocs.io/en/master/usage/transfer.html).
+nbkp never prunes those, as they lack its tag.
+
+#### A server that refuses to delete
+
+A server that has Borg can let a client add archives and delete none.
+[The tutorial](tutorials/borg-server.md) sets it up from start to finish. Create
+the repository first, as Borg cannot do it without the right to delete. Then put
+this in front of the client's key, in `~/.ssh/authorized_keys` on the server:
+
+```text
+command="borg serve --rest --permissions=no-delete",restrict ssh-ed25519 AAAA...
+```
+
+Leave `retention-rules` out of the sync, or each run fails when it prunes. Run
+`borg prune` and `borg compact` on the server instead, or from a machine you
+trust more.
+
 ### Databases
 
 Give nbkp a user of its own, which can read everything and change nothing.
@@ -1072,6 +1170,7 @@ What each kind of service sets:
 |---|---|---|
 | `rclone` | `RCLONE_CONFIG`, `RCLONE_PASSWORD_COMMAND` | `rclone` |
 | `restic` | `RESTIC_REPOSITORY`, `RESTIC_PASSWORD`, and those of `credentials` | `restic` |
+| `borg` | `BORG_REPO`, `BORG_PASSPHRASE`, and those of `credentials` | `borg` |
 | `github` | `GH_HOST`, and `GH_TOKEN` or `GH_ENTERPRISE_TOKEN` | `gh` |
 | `gitlab` | `GITLAB_HOST`, `GITLAB_TOKEN` | `glab` |
 | `forgejo` | `GITEA_INSTANCE_URL`, `GITEA_TOKEN` | `tea`, the tool of Gitea, which ignores the first without a `credential-id` |
@@ -1089,9 +1188,9 @@ What each kind of service sets:
 - **The syntax is that of your login shell.** In another one, add
   `--shell bash`, `zsh` or `fish`.
 - **A service that only a remote host uses is refused**, unless it is a forge,
-  or a restic repository that is neither a path nor `rclone:`: the rclone
-  configuration is on that host, and the address of a database may mean another
-  server here. Run the tool there, over SSH. An rclone service with
+  or a restic or Borg repository that is neither a path nor `rclone:`: the
+  rclone configuration is on that host, and the address of a database may mean
+  another server here. Run the tool there, over SSH. An rclone service with
   `send-config-file` works here, as its configuration is on this machine.
 
 ## VeraCrypt volumes

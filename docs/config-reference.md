@@ -368,7 +368,7 @@ during a single run.
 
 Top-level config fields for credential retrieval. An id is the `passphrase-id` of an
 encrypted volume, the `credential-id` of a service or a git sync,
-or a value of the `credentials` of a command sync or a restic service. [Set up
+or a value of the `credentials` of a command sync, or of a restic or Borg service. [Set up
 credentials](usage.md#set-up-credentials) says how to store the secrets:
 
 | Field | Type | Default | Description |
@@ -973,6 +973,48 @@ sees:
 
 ---
 
+#### `services.<slug>` — Borg 2
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `type` | `"borg"` | **required** | An encrypted Borg 2 repository |
+| `credential-id` | string | **required** | Id of the credential that holds the passphrase of the repository, as the `credential-provider` stores it. **Keep a copy outside of this machine**: without it, nobody can read the backup |
+| `repository` | string | `null` | Address of the repository, as Borg's `--repo` takes it, such as `ssh://me@nas.local//srv/borg`. For one in a directory of the host that runs the sync, give `sync-endpoint` instead |
+| `sync-endpoint` | string | `null` | Sync endpoint that holds the repository, in its directory `repository`: for one on a volume of the host that runs the sync, such as a drive. Give this or `repository`. It has no `snapshots` |
+| `credentials` | object | {} | Secrets that open the storage, as the environment variables that Borg, or the rclone it starts, reads: `{VARIABLE: credential-id}`, such as `{RCLONE_CONFIG_PASS: rclone}` |
+
+⚠️ **Borg 2 is a beta: do not make it your only backup.** The next beta may not read the
+repository. [restic](#servicesslug--restic) is the one to rely on.
+
+```yaml
+services:
+  docs-borg:
+    type: borg
+    repository: ssh://backup@nas.local//srv/borg/docs
+    credential-id: docs-borg
+```
+
+[How to set one up](usage.md#encrypted-backups-with-borg-2), which includes creating it
+with `borg repo-create`. nbkp does not create a missing repository: the address may be
+wrong. The first run records the id of the repository in `nbkp.lock`, and nbkp then
+backs up to no other one.
+
+- **Every storage of Borg 2 works**: a volume, `ssh://` to a server that has Borg 2
+  too, `sftp://`, `s3:`, `b2:`, `http://`, and `rclone:<remote>:<path>`. nbkp's tests
+  back up to a volume, `ssh://`, `s3:` and `rclone:`.
+- **After a host, `//` starts an absolute path**, and `/` one in the home directory.
+- **For a repository on a volume, give `sync-endpoint`** and no `repository`, as
+  [for restic](#a-repository-on-a-volume). A path in `repository` is refused.
+- **A password or key in the address is refused.** For a bucket, use `credentials`:
+  `{AWS_ACCESS_KEY_ID: my-key-id, AWS_SECRET_ACCESS_KEY: my-key}`.
+- **Several syncs can share a repository**, also of several machines. Each only deletes
+  its own archives, which have its slug for a name, the tag `nbkp`, and the slug of the
+  volume for a host: two machines must not have both slugs in common.
+- **A repository that moved opens without a question**, as the path of a drive can
+  change.
+
+---
+
 #### `services.<slug>` — Database Server
 
 | Field | Type | Default | Description |
@@ -1039,6 +1081,7 @@ handles `vanished-files` and the other rsync exits the same way.
 | `rclone` | a sync endpoint | a service: `rclone` |
 | `rclone` | a service: `rclone` | a sync endpoint |
 | `restic` | a sync endpoint | a service: `restic` |
+| `borg` | a sync endpoint | a service: `borg` |
 | `database` | a service: `postgresql`, `mysql`, `mariadb` | a sync endpoint |
 | `database` | a sync endpoint | a sync endpoint |
 | `command` | a sync endpoint or none | a sync endpoint or none |
@@ -1049,7 +1092,7 @@ handles `vanished-files` and the other rsync exits the same way.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `type` | `"rsync"` | `"rsync"` | What moves the data: `rsync`, the default, `git`, `forge`, `rclone`, `restic`, `database` or `command` |
+| `type` | `"rsync"` | `"rsync"` | What moves the data: `rsync`, the default, `git`, `forge`, `rclone`, `restic`, `borg`, `database` or `command` |
 | `source` | string | **required** | Source sync endpoint slug |
 | `destination` | string | **required** | Destination sync endpoint slug |
 | `enabled` | boolean | `true` | Whether this sync is active |
@@ -1143,8 +1186,8 @@ not write one there. In a `dir-merge` file it does no harm.
 
 #### System files
 
-Rsync, rclone and restic syncs leave out what macOS, Linux and Windows keep on a drive
-for themselves. Every preset applies by default, as a drive may have been in any
+Rsync, rclone, restic and Borg syncs leave out what macOS, Linux and Windows keep on a
+drive for themselves. Every preset applies by default, as a drive may have been in any
 computer. `system-filters` chooses which do:
 
 ```yaml
@@ -1476,6 +1519,92 @@ snapshots that this sync made count. At least one rule is needed:
 - **`within` counts from the latest snapshot,** not from now. It does not take weeks:
   give `14d` for two.
 - **Periods are in the time zone of the host** that made the snapshot.
+- **There is no `quarterly`.**
+
+---
+
+#### `syncs.<slug>` — Borg Sync
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `type` | `"borg"` | `"borg"` | What moves the data: Borg 2, which is a beta |
+| `source` | string | **required** | Sync endpoint to back up |
+| `destination` | string | **required** | Service that is the repository |
+| `enabled` | boolean | `true` | Whether this sync is active |
+| `allow-remote` | boolean | `false` | Allow the sync's credentials and configuration files to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
+| `source-subdir` | string | `null` | Directory of `source` to back up, rather than all of it. The snapshots hold what is in it, without its path, and `exclude` starts from it |
+| `system-filters` | list of `"macos"` \| `"linux"` \| `"windows"`s | `[macos, linux, windows]` | Whose [system files](#system-files) to leave out, before `filters` apply. `[]`: none |
+| `program` | string | `"borg"` | Name or absolute path of Borg 2 on the host of `source`, such as `borg2` where `borg` is Borg 1 |
+| `exclude` | list of strings | `[]` | What to leave out, as [Borg's patterns](https://borgbackup.readthedocs.io/en/master/usage/help.html#borg-help-patterns), such as `["*.tmp", "pp:cache"]`. They start from what is backed up, and have no `/` in front |
+| `retention-rules` | object | `null` | Which archives to keep, of those this sync made (`null` = all of them). After each backup, Borg deletes the others and the data only they use |
+| `options` | list of strings | `[]` | More options for `borg create`, one an item, such as `["--compression=zstd,10", "--exclude-caches"]` |
+
+⚠️ **Borg 2 is a beta: do not make it your only backup.** nbkp says so at each check and
+each run, and [why it is an experiment](related-projects.md#restic-or-borg-2).
+
+A Borg sync has `type: borg`. It adds an archive of an endpoint to an encrypted Borg 2
+repository:
+
+```yaml
+syncs:
+  docs-to-borg:
+    type: borg
+    program: borg2
+    source: docs
+    destination: docs-borg
+    exclude: ["*.tmp", "pp:cache"]
+    retention-rules:
+      daily: 30
+      monthly: 12
+```
+
+- **It takes Borg 2.0.0b25 or later**, and is refused with an older one. nbkp is tested
+  with that one, and a later beta may differ. Borg 1 is not supported.
+- **Patterns are Borg's.** They start from what is backed up. `*.tmp` leaves these files
+  out anywhere, `pp:cache` the directory `cache` at the top, `sh:**/cache` every one.
+- **Without `retention-rules`, every archive is kept.** The
+  [rules](#syncsslugretention-rules--borg) are Borg's own.
+- **A backup that could not read some files fails**, and deletes no older archive.
+- **An empty source is backed up like any other**, which restic refuses to do. Its
+  [sentinel](features.md#volume-safety) is what tells that it is the right source.
+- **It runs on the host that holds the source**, with that host's Borg. The passphrase
+  reaches a remote host only with `allow-remote: true`.
+- **When the storage does not answer, the sync is skipped.** A wrong passphrase, or a
+  missing repository, is an error.
+- **nbkp does not verify the repository**, nor restore from it: see
+  [Encrypted backups, with Borg 2](usage.md#encrypted-backups-with-borg-2).
+- `nbkp sh` does not support Borg syncs yet.
+
+---
+
+#### `syncs.<slug>.retention-rules` — Borg
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `last` | integer (>= 1) | `null` | Keep this many of the newest archives |
+| `hourly` | integer (>= 1) \| `"all"` | `null` | Keep the last archive of this many hours, or of `all` |
+| `daily` | integer (>= 1) \| `"all"` | `null` | Keep the last archive of this many days, or of `all` |
+| `weekly` | integer (>= 1) \| `"all"` | `null` | Keep the last archive of this many weeks, which start on Monday, or of `all` |
+| `monthly` | integer (>= 1) \| `"all"` | `null` | Keep the last archive of this many months, or of `all` |
+| `yearly` | integer (>= 1) \| `"all"` | `null` | Keep the last archive of this many years, or of `all` |
+
+Borg applies these rules, and not nbkp: each is the `--keep-*` option with its name of
+[`borg prune`](https://borgbackup.readthedocs.io/en/master/usage/prune.html), and `last`
+is `--keep`. Only the archives that this sync made count. At least one rule is needed:
+
+- **The rules apply one after the other,** in the order of the table. A period from
+  which one rule kept an archive does not count for the next ones, so the numbers add
+  up: `{last: 3, daily: 7}` keeps 10 archives when there is one a day, the 3 newest and
+  then one for each of the 7 days before.
+- **Each rule keeps the last archive of its periods,** and only periods that have one
+  count.
+- **Until a rule has as many as it says, it also keeps the oldest one.**
+- **No rule can follow one that is `all`,** as it would add nothing: `{daily: all,
+  monthly: 12}` is an error.
+- **Periods are in the time zone of the host** that runs the sync, also for archives
+  made in another one.
+- **There is no `within`.** Borg counts such a time from now, and not from the latest
+  archive. After a long break, it would delete them all.
 - **There is no `quarterly`.**
 
 ---
@@ -1859,6 +1988,16 @@ Each failure nbkp reports itself carries a stable error code:
 | `repository-place` | A service has either a `repository` or a `sync-endpoint`, not both |
 | `repository-local-path` | A `repository` is a remote address: a `sync-endpoint` names the place of one on a volume |
 | `repository-with-snapshots` | The `sync-endpoint` of a repository has no `snapshots` |
+
+#### Borg syncs
+
+| Code | Rule |
+|---|---|
+| `borg-url-with-password` | No password or key is in the address of a repository: `credentials` has its id |
+| `reserved-borg-variable` | No variable of `credentials` starts with `BORG_`: nbkp sets those |
+| `invalid-borg-option` | An option is `--name` or `--name=value` |
+| `borg-rule-without-effect` | No rule of `retention-rules` comes after one that is `all` |
+| `reserved-borg-option` | No option is one that nbkp sets, or that would choose other files, nor the start of such a name, which Borg takes for the whole of it |
 
 #### restic syncs
 
