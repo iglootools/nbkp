@@ -7,7 +7,7 @@ The :class:`~nbkp.policy.Strictness` enum is generic run policy and lives in
 """
 
 from nbkp.config import SyncSlug
-from nbkp.policy import Strictness
+from nbkp.policy import Severity, Strictness
 from nbkp.preflight.status.sync import SyncErrorKind, SyncStatus
 
 
@@ -31,6 +31,18 @@ def is_fatal(status: SyncStatus, strictness: Strictness) -> bool:
             return True
         case (False, Strictness.IGNORE_INACTIVE):
             return not status.is_expected_inactive()
+
+
+def severity_of_sync(status: SyncStatus, strictness: Strictness) -> Severity:
+    """
+    Return how bad *status* is for a run or a check under *strictness*.
+
+    The errors of the sync alone do not tell: for a problem of its source or its
+    destination, they only say that this end is inactive.
+    """
+    if status.active:
+        return Severity.OK
+    return Severity.ERROR if is_fatal(status, strictness) else Severity.WARNING
 
 
 def aborts_run(status: SyncStatus, strictness: Strictness) -> bool:
