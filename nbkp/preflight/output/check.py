@@ -46,6 +46,7 @@ from nbkp.preflight.status.endpoint import (
 from nbkp.preflight.status.ssh import INACTIVE_SSH_ERRORS, SshEndpointStatus
 from nbkp.preflight.status.sync import SyncStatus
 from nbkp.preflight.status.volume import VolumeStatus
+from nbkp.preflight.strictness import severity_of_sync
 from nbkp.preflight.suggestions import Suggestion
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.theme import severity_style, severity_symbol
@@ -349,7 +350,7 @@ def _ssh_status_text(status: SshEndpointStatus | None, strictness: Strictness) -
                 status_text(
                     active=status.active,
                     errors=status.errors,
-                    strictness=strictness,
+                    severity=severity_for_errors(status.errors, strictness),
                 ),
                 *(
                     (
@@ -461,7 +462,11 @@ def _build_volumes_section(
             format_mount_summary(vol.mount),
             format_mount_status(mount_caps, vol.mount, strictness),
             format_capabilities(caps),
-            status_text(active=vs.active, errors=vs.errors, strictness=strictness),
+            status_text(
+                active=vs.active,
+                errors=vs.errors,
+                severity=severity_for_errors(vs.errors, strictness),
+            ),
         )
 
     return [table, Text("")]
@@ -489,7 +494,11 @@ def _build_syncs_section(
             sync_options_summary(ss.config, config),
             _format_source_diagnostics(ss, strictness),
             _format_destination_diagnostics(ss, strictness),
-            status_text(active=ss.active, errors=ss.errors, strictness=strictness),
+            status_text(
+                active=ss.active,
+                errors=ss.errors,
+                severity=severity_of_sync(ss, strictness),
+            ),
         )
 
     return [table]

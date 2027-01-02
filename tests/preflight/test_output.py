@@ -2,6 +2,7 @@
 
 from io import StringIO
 
+import pytest
 from rich.console import Console, RenderableType
 
 from nbkp.cliwiring.invocation import Invocation
@@ -470,6 +471,31 @@ class TestCheckDestinationColumn:
 
     def test_writable_shown_when_sentinel_present(self) -> None:
         assert "✗writable" in self._output(sentinel_exists=True)
+
+
+class TestCheckSyncStatusColumn:
+    @pytest.mark.parametrize(
+        ("error", "expected"),
+        [
+            (DestinationEndpointErrorKind.NOT_WRITABLE, "✗inactive"),
+            (DestinationEndpointErrorKind.SENTINEL_NOT_FOUND, "⚠inactive"),
+        ],
+    )
+    def test_the_mark_tells_whether_the_sync_fails_the_run(
+        self,
+        error: DestinationEndpointErrorKind,
+        expected: str,
+    ) -> None:
+        """Regression: a sync that its destination breaks looked merely skipped."""
+        config = btrfs_config()
+        sync = sync_status(
+            config,
+            local_vol_statuses(config),
+            SyncSlug("btrfs-sync"),
+            dst_ep_errors=[error],
+            sync_errors=[SyncErrorKind.DESTINATION_ENDPOINT_INACTIVE],
+        )
+        assert expected in _check_output(sync, config)
 
 
 class TestCheckSshEndpointsTable:

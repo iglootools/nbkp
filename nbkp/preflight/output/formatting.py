@@ -16,7 +16,6 @@ from nbkp.preflight.output.messages import format_problems
 from nbkp.preflight.severity import (
     PreflightErrorKind,
     severity_for_error,
-    severity_for_errors,
 )
 from nbkp.preflight.status.endpoint import (
     DestinationEndpointErrorKind,
@@ -46,16 +45,9 @@ def status_text(
         | list[SourceEndpointErrorKind]
         | list[DestinationEndpointErrorKind]
     ),
-    strictness: Strictness,
+    severity: Severity,
 ) -> Text:
-    """
-    Format a status with its icon.
-
-    Inactive statuses use the warning icon when their errors are all non-fatal under
-    *strictness* (e.g. missing sentinels with the default ``IGNORE_INACTIVE``), and the
-    error icon otherwise.
-    """
-    severity = severity_for_errors(errors, strictness)
+    """Format a status with the icon of *severity*, and its *errors* when inactive."""
     return (
         Text(f"{OK_SYMBOL}active", style=severity_style(Severity.OK))
         if active
