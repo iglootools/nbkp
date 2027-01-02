@@ -138,6 +138,27 @@ container:
 | `--restic` | a [restic](https://restic.net) repository on the storage host, which gets the files of the chain and the dumps |
 | `--command` | a command sync, which lists the packages of the storage host. btrfs takes in-place snapshots of the list, and the drive gets the latest |
 
+With `--no-privileged`, `demo seed` leaves out what has to be mounted, which a
+container without special rights cannot do: the btrfs volumes of the chain go,
+hard links make every snapshot, and folders stand for the drives. The end-to-end
+tests run the privileged graph, and
+[smoke-test.sh](../../demo/image/smoke-test.sh) runs both, in the containers of
+[compose.yaml](../../demo/compose.yaml).
+
+`demo seed` builds and starts its containers with the Docker SDK, as the package
+has to work without the repository. [docker-bake.hcl](../../docker-bake.hcl) and
+compose.yaml do the same for the published image.
+[test_compose.py](../../tests/demo/test_compose.py) fails when one changes
+without the other, and when the Dockerfile that they share uses something that
+only BuildKit can read, which the SDK does not use.
+
+[The tutorial](../tutorials/demo.md) goes through the privileged graph. Its
+config, in `docs/config-examples/demo/`, is generated from the code of the demo.
+[test_demo_tutorial.py](../../tests/iglootools_nbkp/docs/test_demo_tutorial.py)
+checks what its text quotes: the graph, the commands and their options, and the
+names of the syncs, volumes, files and containers. It does not check the
+messages of nbkp that the tutorial shows.
+
 Each is on by default, for the demo and for the test, since the whole graph
 takes the test about half a minute. The S3 server and Forgejo come with the two
 Docker images, so the test runs on those runtimes only.
@@ -512,8 +533,9 @@ unmount the volume, and implies `noexec,nosuid,nodev`.
 
 ## Manual testing
 
-- **To try a change by hand**, run `uv run --no-sync nbkp demo seed --docker`.
-  It creates the environment the Docker suites use, with test data.
+- **To try a change by hand**, run
+  `uv run --no-sync nbkp demo seed --docker --privileged`. It creates the
+  environment the Docker suites use, with test data.
 - **To see how nbkp takes a broken drive**, make one with
   `uv run --no-sync nbkp chaos start`, break it with `nbkp chaos unplug` or
   another fault, and run any command of nbkp on the config that it names.
