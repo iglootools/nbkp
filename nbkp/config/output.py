@@ -728,7 +728,8 @@ def _service_problem(kind: _ServiceErrorKind, ctx: Mapping[str, Any]) -> str:
         case ConfigValidationErrorKind.RCLONE_SHARES_NO_FOLDER:
             return (
                 f"'unsafe-share-folder-with' of sync '{ctx['sync']}' has to name other"
-                " syncs, and is only for a sync that writes to a service"
+                " rclone syncs of this config that write to a service, and is only for"
+                " such a sync"
             )
         case ConfigValidationErrorKind.RCLONE_SEND_INCOMPLETE:
             return (

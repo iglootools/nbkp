@@ -475,8 +475,8 @@ doesn't:
   noticed:
   - `init` shows what it finds, and gives the right ones an id. It writes
     nothing to a drive that is not the one of the config, and has you name what
-    it cannot be sure of. It creates the folders and the snapshot layout too,
-    and marks the folders that rclone syncs write to on cloud storage.
+    it cannot be sure of. It creates the folders and the snapshot layout too.
+  - The folders that rclone syncs use on cloud storage have one as well.
   - `run` records the ids beside the config, in `nbkp.lock`, with what each
     destination is a copy of, and stops the syncs for which one differs.
   - `lock` does so without a backup, and accepts another drive, folder or source
@@ -520,9 +520,9 @@ place: volumes are reachable, tools are installed at the right version, and
 filesystem capabilities match the configured snapshot mode.
 
 - **Volume reachability**: sentinel files, SSH connectivity, DNS resolution
-- **The right cloud folder**: a `.nbkp-dst` in each folder that an rclone sync
-  writes to names the sync, so a typo in a path, or the folder of another sync,
-  stops the sync before it deletes anything
+- **The right cloud folder**: each folder that an rclone sync uses has an id, so
+  a typo in a path, or the folder of another sync, stops the sync before it
+  deletes anything
 - **Rsync verification**: checks rsync is installed and version is 3.1+ (rejects
   macOS openrsync)
 - **Programs of command, git, forge, rclone, restic and database syncs**: checks

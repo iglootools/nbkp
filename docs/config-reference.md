@@ -862,13 +862,12 @@ have been renamed or moved, and an export would then fill a new one. Create the 
 of a new remote with `rclone mkdir <remote>:`. `nbkp init`
 creates that of the `path` of an export.
 
-**The folder that an export writes to must be marked for it,** with a `.nbkp-dst`
-that names the sync. Without it, or when it only names other syncs, the sync fails
-before anything runs. Two syncs can have the same folder when
+**The folder of each sync needs an id,** in a `.nbkp-dst` for an export and a
+`.nbkp-src` for an import. Without it, or with another id than `nbkp.lock` has, the
+sync fails before anything runs. Two exports can have the same folder when
 [no file passes the filters of both](domain.md#two-syncs-in-one-folder).
-`nbkp init` creates the marker, and
-[asks first when the folder has files](usage.md#mark-the-folders-on-cloud-storage). A
-sync that you rename has to be given its folder again. An import needs no marker.
+`nbkp init` gives the id, and
+[asks first when an export would delete files](usage.md#the-folders-on-cloud-storage).
 
 **A remote may be on the WebDAV server of [MEGAcmd](https://github.com/meganz/MEGAcmd),**
 which reaches MEGA. nbkp recognizes it by its answers. When MEGAcmd does not answer, or
@@ -1335,7 +1334,7 @@ syncs:
 | `system-filters` | list of `"macos"` \| `"linux"` \| `"windows"`s | `[macos, linux, windows]` | Whose [system files](#system-files) to leave out, before `filters` apply. `[]`: none |
 | `filters` | list of strings | `[]` | [rclone filter rules](https://rclone.org/filtering/), the first that matches a file wins, such as `["- *.tmp", "- /cache/**"]` |
 | `options` | list of strings | `[]` | More options for `rclone sync`, one an item, such as `["--bwlimit=2M", "--fast-list"]` |
-| `unsafe-share-folder-with` | list of strings | `[]` | Other syncs that may write to the same folder although nbkp cannot prove that it is safe, such as those of another machine. **You guarantee** that no file passes the filters of both: they would delete each other's files |
+| `unsafe-share-folder-with` | list of strings | `[]` | Other syncs of the config that may write to the same folder although nbkp cannot prove that it is safe. **You guarantee** that no file passes the filters of both: they would delete each other's files |
 
 An rclone sync has `type: rclone`. With a service as its `destination`, it
 copies a sync endpoint there. With a service as its `source`, it copies the service's
@@ -1367,8 +1366,8 @@ syncs:
   what a run replaces or deletes with
   `options: ["--backup-dir=my-remote:my-bucket-name/replaced"]`.
 - **An export reads the latest snapshot** of a source that has snapshots.
-- **An import of an empty folder deletes what was imported before.** On some storage,
-  such as S3, so does one with a wrong `path`: a folder that does not exist looks empty.
+- **An import of an emptied folder deletes what was imported before.** One with a wrong
+  `path` does not run, as the folder there has no id, or another one.
 - **An import cannot go into an endpoint with hard-link snapshots**: see
   [what to do instead](#which-syncs-can-write-into-snapshots).
 - **It runs on the host that holds the endpoint**, with that host's rclone and rclone
@@ -1832,7 +1831,7 @@ Each failure nbkp reports itself carries a stable error code:
 | `rclone-subdir-of-service` | `source-subdir` is for a `source` that is a sync endpoint |
 | `rclone-send-incomplete` | `send-config-file` comes with a `config-file` and a `credential-id` |
 | `rclone-shared-path` | No export writes to a folder below that of another |
-| `rclone-shares-no-folder` | `unsafe-share-folder-with` names other syncs, and is only for an export |
+| `rclone-shares-no-folder` | `unsafe-share-folder-with` is for an export, and names other ones |
 | `invalid-rclone-path` | A path has no `.` or `..` segment, and no character that cannot be shown |
 | `invalid-rclone-option` | An option is `--name` or `--name=value` |
 | `reserved-rclone-option` | No option is one that nbkp sets, or that could delete what nbkp needs |

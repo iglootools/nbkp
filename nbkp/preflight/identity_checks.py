@@ -5,6 +5,8 @@ Whether the places that the syncs use are those of the lock, as errors of prefli
 the volumes and sync endpoints here, which stop the syncs that use these and no other.
 """
 
+from nbkp.config import RcloneSyncConfig, SyncConfig
+from nbkp.identity.cloud import FolderLook, tell_folder
 from nbkp.identity.findings import IdentityFindings, VolumeProblem, volume_problem
 from nbkp.identity.lock_update import update
 from nbkp.identity.look import (
@@ -21,11 +23,12 @@ from nbkp.preflight.status.endpoint import (
 )
 from nbkp.preflight.status.ssh import SshEndpointDiagnostics, SshEndpointStatus
 from nbkp.preflight.status.volume import VolumeErrorKind, VolumeStatus
+from nbkp.syncengine.service import ServiceAnswer
 
 
 class IdentityChecks:
     """
-    The looks at the volumes of a run, one after the other.
+    The looks at the volumes and cloud folders of a run, one after the other.
 
     Mutable by necessity: what one volume is tells that another one is not it.
     """
@@ -35,6 +38,7 @@ class IdentityChecks:
         self._around = around
         self._dry_run = dry_run
         self._looks: list[VolumeLook] = []
+        self._folders: list[FolderLook] = []
 
     def identified(self, status: VolumeStatus) -> VolumeStatus:
         """Return *status* with the errors of its id, if the volume is there."""
@@ -52,6 +56,24 @@ class IdentityChecks:
             case _:
                 return status
 
+    def folder_found(
+        self,
+        sync: SyncConfig,
+        answer: ServiceAnswer,
+    ) -> FolderLook | None:
+        """Return which cloud folder *sync* has, if its service said it in *answer*."""
+        if not isinstance(sync, RcloneSyncConfig) or answer.sentinel is None:
+            return None
+        look = tell_folder(
+            sync,
+            [answer.sentinel],
+            self._folders,
+            self._around.config,
+            self._around.lock,
+        )
+        self._folders.append(look)
+        return look
+
     def findings(self) -> IdentityFindings:
         """Return what all the looks found, and what the lock becomes."""
         config, lock, scope = (
@@ -61,7 +83,7 @@ class IdentityChecks:
         )
         return IdentityFindings(
             tuple(self._looks),
-            update(config, lock, self._looks, scope),
+            update(config, lock, self._looks, scope, self._folders),
         )
 
 

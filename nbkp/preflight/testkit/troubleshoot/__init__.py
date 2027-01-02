@@ -33,7 +33,6 @@ from nbkp.preflight.testkit.troubleshoot.host_tools import (
     PROGRAM_TOO_OLD,
     RSYNC_MISSING,
     RSYNC_TOO_OLD,
-    SERVICE_FOLDER_NOT_MARKED,
     SERVICE_LOCAL_FOLDER,
     SERVICE_REFUSED,
     SERVICE_REPOSITORY_NOT_CONFIRMED,
@@ -41,6 +40,7 @@ from nbkp.preflight.testkit.troubleshoot.host_tools import (
     TOOLS_MISSING,
 )
 from nbkp.preflight.testkit.troubleshoot.ids import (
+    CLOUD_FOLDER_CONFLICTS,
     ID_CONFLICTS,
     LOCK_NOT_WRITTEN,
 )
@@ -138,6 +138,7 @@ SCENARIOS: tuple[Scenario, ...] = (
     UNAVAILABLE_VOLUMES,
     MISSING_SENTINELS,
     UNREADABLE_SENTINELS,
+    CLOUD_FOLDER_CONFLICTS,
     ID_CONFLICTS,
     LOCK_NOT_WRITTEN,
     RSYNC_MISSING,
@@ -147,7 +148,6 @@ SCENARIOS: tuple[Scenario, ...] = (
     CREDENTIAL_MISSING,
     CONFIG_FILE_REFUSED,
     ENGINE_EXTRA_MISSING,
-    SERVICE_FOLDER_NOT_MARKED,
     SERVICE_LOCAL_FOLDER,
     SERVICE_REFUSED,
     SERVICE_REPOSITORY_NOT_CONFIRMED,
@@ -288,6 +288,7 @@ def troubleshoot_data(config: Config) -> PreflightResult:
             LockUpdate(
                 Lock(),
                 places=tuple(c for r in results for c in r.place_conflicts),
+                folders=tuple(c for r in results for c in r.folder_conflicts),
                 sources=tuple(c for r in results for c in r.source_conflicts),
             ),
         ),

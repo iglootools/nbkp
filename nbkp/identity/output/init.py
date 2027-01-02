@@ -5,11 +5,11 @@ import posixpath
 from rich.text import Text
 
 from nbkp.credentials.output import credential_error_message
-from nbkp.fsprotocol import DESTINATION_SENTINEL
 from nbkp.identity.folders import FolderInit, FolderInitKind
 from nbkp.identity.init_handler import InitRequest, InitResult
 from nbkp.identity.init_volumes import WAITING, LeftOut, PlaceInit, VolumeInit
 from nbkp.identity.look import AWAY, StepResult, VolumeLookKind
+from nbkp.identity.output.cloud import folder_conflicts
 from nbkp.identity.output.places import (
     line,
     look_refusal,
@@ -20,7 +20,6 @@ from nbkp.identity.output.places import (
 from nbkp.identity.script import StepKind, StepOutcome
 from nbkp.lockfile import LOCK_FILE
 from nbkp.policy import Severity
-from nbkp.syncengine.rclone.output import sharing_reason
 
 
 def format_volume_init(result: VolumeInit, name: str) -> Text:
@@ -135,11 +134,7 @@ def folder_init_severity(result: FolderInit) -> Severity:
     match result.kind:
         case FolderInitKind.THERE | FolderInitKind.NOT_MARKED | FolderInitKind.MARKED:
             return Severity.OK
-        case (
-            FolderInitKind.NO_ANSWER
-            | FolderInitKind.HAS_FILES
-            | FolderInitKind.CAN_BE_SHARED
-        ):
+        case FolderInitKind.NO_ANSWER | FolderInitKind.HAS_FILES:
             return Severity.WARNING
         case _:
             return Severity.ERROR
@@ -154,16 +149,16 @@ def _folder(result: FolderInit) -> str:
     folder, name_it = result.folder, f"--sync {result.sync_slug}"
     match result.kind:
         case FolderInitKind.THERE:
-            return f"{folder} is marked already"
+            return f"{folder} has its id"
         case FolderInitKind.NOT_MARKED:
-            return f"would mark {folder}{_with_whom(result)}{_contents(result)}"
+            return f"would give {folder} an id{_contents(result)}"
         case FolderInitKind.MARKED:
-            return f"marked {folder}{_with_whom(result)}{_contents(result)}"
+            return f"gave {folder} an id{_contents(result)}"
         case FolderInitKind.HAS_FILES:
             return (
-                f"{folder} has files, and nothing says that they belong to this sync:"
-                f" {_some_names(result.names)}. If it is the right folder, add"
-                f" {name_it}, or --allow-existing-files with --all"
+                f"{folder} has files, and the sync deletes those that its source does"
+                f" not have: {_some_names(result.names)}. If it is the right folder,"
+                f" add {name_it}, or --allow-existing-files with --all"
             )
         case FolderInitKind.HIDES_NAMES:
             return (
@@ -171,66 +166,44 @@ def _folder(result: FolderInit) -> str:
                 " of the remote is not the one they were encrypted with. If it is, add"
                 f" {name_it}"
             )
-        case FolderInitKind.OF_ANOTHER_SYNC:
+        case FolderInitKind.EMPTY:
             return (
-                f"{folder} belongs to {result.detail}, and {_why_not(result)}. Correct"
-                f" the path of this one. {_if_it_left(result)}"
+                f"{folder} is empty or missing, and is to be copied from: correct the"
+                " path. Its sync could otherwise empty its destination"
             )
-        case FolderInitKind.CAN_BE_SHARED:
+        case FolderInitKind.LOST_ID:
             return (
-                f"{folder} belongs to {result.detail}, and this sync can share it."
-                f" If it is the right folder, add {name_it}"
+                f"{folder} has an id in {LOCK_FILE}, and none there: it is another"
+                " folder, or something deleted its sentinel. If it is the right one,"
+                f" add {name_it}"
             )
-        case FolderInitKind.SHARED_UNSAFELY:
+        case FolderInitKind.NOT_UNDERSTOOD:
             return (
-                f"{folder} also belongs to {result.detail}, and {_why_not(result)}."
-                f" Correct the filters. {_if_it_left(result)}"
+                f"{folder} has a sentinel that nbkp does not understand: somebody"
+                " changed it, or a newer nbkp wrote it. If it is the right folder, add"
+                f" {name_it}"
             )
-        case FolderInitKind.UNREADABLE:
-            return (
-                f"{folder} has a {DESTINATION_SENTINEL} that nbkp does not understand."
-                f" If the folder is the right one, add {name_it}"
-            )
+        case FolderInitKind.CONFLICT:
+            looks = [result.look] if result.look is not None else []
+            own = f"{result.sync_slug}: "
+            return "; ".join(text.removeprefix(own) for text in folder_conflicts(looks))
         case FolderInitKind.NO_ANSWER:
             return "skipped: its service, or the host that runs it, does not answer"
         case FolderInitKind.NO_CREDENTIAL:
             return f"could not look at {folder}: {_detail(result)}"
         case FolderInitKind.REFUSED:
             return (
-                f"{folder} could not be looked at or marked:"
+                f"{folder} could not be looked at, or given an id:"
                 f" {result.detail or 'no reason was given'}. `nbkp preflight"
                 " troubleshoot` shows how to fix it"
             )
 
 
-def _if_it_left(result: FolderInit) -> str:
-    return (
-        f"If {result.detail} no longer writes there, delete {DESTINATION_SENTINEL} in"
-        f" the folder, or remove {result.detail} from the config, then add"
-        f" --sync {result.sync_slug}"
-    )
-
-
 def _contents(result: FolderInit) -> str:
-    """Return what a person should know of a folder that they name."""
+    """Return what a person should know of a folder that gets an id."""
     if result.hides_names:
         return ", which has names that rclone cannot decrypt: check the password"
-    if result.names and not (result.shared_with or result.unshareable):
-        return f", which has files: {_some_names(result.names)}"
-    return ""
-
-
-def _why_not(result: FolderInit) -> str:
-    return "; ".join(sharing_reason(why, sync) for sync, why in result.unshareable)
-
-
-def _with_whom(result: FolderInit) -> str:
-    shared = ", ".join(result.shared_with)
-    lost = ", ".join(sync for sync, _ in result.unshareable)
-    return (
-        f"{f', shared with {shared}' if shared else ''}"
-        f"{f', taken from {lost}, which stops ({_why_not(result)})' if lost else ''}"
-    )
+    return f", which has {_some_names(result.names)}" if result.names else ""
 
 
 def _detail(result: FolderInit) -> str:
@@ -249,13 +222,15 @@ def _some_names(names: tuple[str, ...]) -> str:
 
 def folder_init_json(result: FolderInit) -> dict[str, object]:
     """Return the ``-o json`` entry of the folder of one sync."""
+    look = result.look
+    found_id = look.found.found_id if look is not None else None
     return {
         "sync": result.sync_slug,
         "folder": result.folder,
         "status": result.kind,
         "detail": _detail(result) or None,
         "names": list(result.names),
-        "shared_with": list(result.shared_with),
+        "id": str(found_id) if found_id is not None else None,
         "cannot_share": [
             {
                 "sync": sync,
@@ -263,7 +238,7 @@ def folder_init_json(result: FolderInit) -> dict[str, object]:
                 "detail": why.detail or None,
                 "same_as": why.same_as or None,
             }
-            for sync, why in result.unshareable
+            for sync, why in (look.unshareable if look is not None else ())
         ],
     }
 

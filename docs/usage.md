@@ -851,9 +851,9 @@ Set those up on the host itself.
 
 The folder that the remote stands for must exist, such as the one that an alias
 or a `crypt` remote names. Create it once with `rclone mkdir <remote>:`
-([why](config-reference.md#servicesslug--rclone)). Then mark the folder that
-each sync writes to, with `nbkp init --sync <sync>`
-([what it asks](#mark-the-folders-on-cloud-storage)).
+([why](config-reference.md#servicesslug--rclone)). Then give the folder of each
+sync an id, with `nbkp init --sync <sync>`
+([what it asks](#the-folders-on-cloud-storage)).
 
 ### Encrypted copies, with rclone crypt
 
@@ -891,9 +891,9 @@ remote `my-drive` that works:
        path: ""
    ```
 
-5. Mark the folder as that of the sync: `nbkp init --sync <sync>`. With another
-   password later on, nbkp no longer finds its marker and stops, where rclone
-   would upload everything once more.
+5. Give the folder its id: `nbkp init --sync <sync>`. With another password
+   later on, nbkp no longer finds the id and stops, where rclone would upload
+   everything once more.
 
 restic also encrypts, and keeps older versions:
 [which one to choose](related-projects.md#rclone-or-restic).
@@ -1867,22 +1867,23 @@ cases, such as a lock that is for another config. It also forgets the drives
 that are away, so nbkp does not notice when another one comes back in their
 place. `--reset --dry-run` shows what it would forget.
 
-#### Mark the folders on cloud storage
+#### The folders on cloud storage
 
-An rclone sync only writes to a cloud folder that is marked for it, with a
-`.nbkp-dst` that [names the sync](domain.md#the-folder-of-a-sync-on-a-service).
-`nbkp init` does that too, and `nbkp.lock` does not have them yet. Without an
-option, it shows what each folder has:
+An rclone sync only uses a cloud folder that has an id too, in a `.nbkp-dst` for
+one that it writes to, and a `.nbkp-src` for one that it copies from
+([why](domain.md#the-folder-of-a-sync-on-a-service)). `nbkp init` gives it, and
+without an option, shows what each folder has:
 
-| The folder | What marks it |
+| The folder | What gives it an id |
 |---|---|
-| is new or empty | `--all`, or `--sync <sync>` |
-| has files, and no marker | `--sync <sync>`, once you know that it is the right one, or `--allow-existing-files` for all of them |
-| belongs to a sync that [can share it](domain.md#two-syncs-in-one-folder) | `--all`, or `--sync <sync>`: both then have the folder |
-| belongs to a sync that the config no longer has, as after you renamed it | `--sync <sync>` |
-| belongs to another sync of the config, which cannot share it | nothing: correct the `path`. If that sync no longer writes there, delete the `.nbkp-dst` in the folder |
-| has a marker that nbkp does not understand | `--sync <sync>` |
+| is new or empty, and a sync writes to it | `--all`, or `--sync <sync>` |
+| has files, and a sync writes to it | `--sync <sync>`, once you know that it is the right one, or `--allow-existing-files` for all of them |
+| has files, and is only copied from | `--all`, or `--sync <sync>` |
+| is empty or missing, and is only copied from | nothing: correct the `path` |
+| has no id, and the lock has one | `--sync <sync>`, once you know that it is the right one |
+| has a sentinel that nbkp does not understand | `--sync <sync>` |
 | has names that rclone cannot decrypt, as with a wrong password | `--sync <sync>`, once you know that the password is right |
+| is also that of another sync, which [cannot share it](domain.md#two-syncs-in-one-folder) | nothing: correct the `path` of one |
 
 `nbkp run --dry-run` shows what the sync would delete there:
 
@@ -1891,6 +1892,9 @@ nbkp init                                 # what is in each folder
 nbkp run --dry-run -s photos-to-cloud     # what a run would change there
 nbkp init --sync photos-to-cloud
 ```
+
+The lock has each folder under its service and its `path`. After you change a
+`path`, `nbkp lock --prune` removes the former one.
 
 ### Mount-point models: fstab × crypttab
 

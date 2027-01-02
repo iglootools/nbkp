@@ -21,8 +21,8 @@ class Scope:
     endpoints: frozenset[SyncEndpointSlug]
     syncs: tuple[BaseSyncConfig, ...]
     """Those whose needs count: the enabled ones, and those that were named."""
-    exports: tuple[RcloneSyncConfig, ...]
-    """The syncs whose folder on a service has to be marked."""
+    cloud_syncs: tuple[RcloneSyncConfig, ...]
+    """Those whose cloud folder to look at."""
     named_volumes: frozenset[VolumeSlug] = frozenset()
     named_endpoints: frozenset[SyncEndpointSlug] = frozenset()
     """Those of the named syncs, and those on the named volumes."""
@@ -44,17 +44,13 @@ def scope_of(
     """
     needed = [s for s in config.syncs.values() if s.enabled or s.slug in syncs]
     used = {e.slug: e.volume for sync in needed for e in config.endpoints_of(sync)}
-    exports = [
-        sync
-        for sync in needed
-        if isinstance(sync, RcloneSyncConfig) and config.source_slug(sync) is not None
-    ]
+    cloud_syncs = _cloud_syncs(needed, config)
     if not volumes and not syncs:
         return Scope(
             volumes=tuple(config.volumes),
             endpoints=frozenset(used),
             syncs=tuple(needed),
-            exports=tuple(exports),
+            cloud_syncs=cloud_syncs,
         )
     chosen = config.with_in_place_snapshots_of(list(syncs))
     of_syncs = {e.slug for s in chosen for e in config.endpoints_of(config.syncs[s])}
@@ -65,7 +61,7 @@ def scope_of(
         volumes=tuple(v for v in config.volumes if v in on or v in volumes),
         endpoints=endpoints,
         syncs=tuple(needed),
-        exports=tuple(s for s in exports if s.slug in syncs),
+        cloud_syncs=tuple(s for s in cloud_syncs if s.slug in syncs),
         named_volumes=frozenset(volumes),
         named_endpoints=endpoints,
         synced_endpoints=frozenset(of_syncs),
@@ -89,5 +85,18 @@ def scope_of_run(config: Config, syncs: Collection[SyncSlug] | None) -> Scope:
         volumes=tuple(v for v in config.volumes if v in used.values()),
         endpoints=frozenset(used),
         syncs=tuple(running),
-        exports=(),
+        cloud_syncs=_cloud_syncs(running, config),
+    )
+
+
+def _cloud_syncs(
+    syncs: Collection[BaseSyncConfig],
+    config: Config,
+) -> tuple[RcloneSyncConfig, ...]:
+    """Return those with a cloud folder, first those that may have to create it."""
+    return tuple(
+        sorted(
+            (sync for sync in syncs if isinstance(sync, RcloneSyncConfig)),
+            key=lambda sync: config.source_slug(sync) is None,
+        ),
     )

@@ -304,7 +304,7 @@ laptop (/Users/robin)
   ✓ created .nbkp-vol (marks the volume)
   ✓ created Documents/.nbkp-src (marks a source)
 Cloud folders
-✓ documents-to-mega: marked documents-encrypted:
+✓ documents-to-mega: gave documents-encrypted: an id
 ```
 
 `--allow-system-disk` confirms that the files really are on the computer's own
@@ -313,9 +313,9 @@ disk, and not on a drive that you forgot to plug in.
 The first run records the ids beside the config, in `nbkp.lock`. Keep that file
 with the config.
 
-The marker on MEGA says which sync the folder belongs to. nbkp also stops when
-it cannot find it, as with a wrong password: rclone would then take the folder
-for an empty one, and upload everything once more.
+The folder on MEGA has its id in a marker file too. nbkp also stops when it
+cannot find it, as with a wrong password: rclone would then take the folder for
+an empty one, and upload everything once more.
 
 ### 9. Preview, then run
 

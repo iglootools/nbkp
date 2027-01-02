@@ -23,8 +23,6 @@ class ServiceState(StrEnum):
     """It answered, and said no. Waiting will not change that."""
     EXTRA_MISSING = auto()
     """nbkp lacks the optional package it talks to the service with."""
-    FOLDER_NOT_MARKED = auto()
-    """It answered, but the sentinel of the folder does not give it to this sync."""
     REPOSITORY_NOT_CONFIRMED = auto()
     """It opened, but the config does not give the id of that repository."""
     FILE_REFUSED = auto()
@@ -42,14 +40,6 @@ class RefusalKind(StrEnum):
     """rclone's configuration has no remote of that name."""
     REMOTE_FOLDER_MISSING = auto()
     """The folder that the remote itself stands for does not exist, or no longer."""
-    SENTINEL_MISSING = auto()
-    """The folder has no sentinel, or does not exist."""
-    SENTINEL_OF_ANOTHER_SYNC = auto()
-    """The sentinel names other syncs only, which are the detail of the answer."""
-    SENTINEL_SHARED_UNSAFELY = auto()
-    """It also names the sync in the detail, which may not write to the same folder."""
-    SENTINEL_UNREADABLE = auto()
-    """nbkp does not understand what the sentinel says."""
     GATEWAY_CUT_OFF = auto()
     """The gateway answers, and the storage behind it does not answer the gateway."""
     FILE_MISSING = auto()
@@ -77,6 +67,9 @@ class ServiceAnswer:
     state: ServiceState = ServiceState.READY
     detail: str = ""
     refusal: RefusalKind = RefusalKind.OTHER
+    sentinel: str | None = None
+    """What the sentinel of a cloud folder says, empty when it has none. ``None`` when
+    nobody was asked, or for another kind of service."""
 
     @classmethod
     def reachable(cls, *, answers: bool) -> ServiceAnswer:

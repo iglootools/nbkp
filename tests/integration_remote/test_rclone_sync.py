@@ -28,7 +28,14 @@ from nbkp.syncengine.rclone.check import check_service, mark_folder
 from nbkp.syncengine.rclone.engine import transfer
 from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
 from tests._storage_fixtures import ssh_run
-from tests.rclone_config import PASSWORD, Storage, encrypt, write_config
+from tests.rclone_config import (
+    FOLDER_ID,
+    PASSWORD,
+    Storage,
+    encrypt,
+    sentinel_of,
+    write_config,
+)
 
 
 def _config(
@@ -139,7 +146,7 @@ def test_it_exports_then_imports_there(
 
 @pytest.mark.parametrize(
     ("password", "state"),
-    [(PASSWORD, ServiceState.FOLDER_NOT_MARKED), ("wrong", ServiceState.REFUSED)],
+    [(PASSWORD, ServiceState.READY), ("wrong", ServiceState.REFUSED)],
 )
 def test_the_hosts_own_configuration_is_checked(
     remote_base: str,
@@ -218,8 +225,14 @@ def test_a_configuration_is_sent_and_leaves_nothing_behind(
     def credential_fn(_: str) -> SecretStr:
         return SecretStr(PASSWORD)
 
-    answer = mark_folder(sync, sent_config, endpoints, credential_fn=credential_fn)
-    assert answer.state is ServiceState.READY, answer.detail
+    answer = mark_folder(
+        sync,
+        sent_config,
+        endpoints,
+        folder_id=FOLDER_ID,
+        credential_fn=credential_fn,
+    )
+    assert answer == ServiceAnswer(sentinel=sentinel_of()), answer.detail
     result = transfer(
         sync,
         sent_config,

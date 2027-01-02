@@ -8,9 +8,9 @@ from nbkp.config import Config, SyncSlug, VolumeSlug
 from nbkp.credentials import CredentialFn
 from nbkp.identity.folders import (
     CAN_BE_MARKED,
-    Acknowledged,
     FolderInit,
     FolderInitKind,
+    FolderSetup,
     folders_failed,
     init_folders,
 )
@@ -112,12 +112,13 @@ def init_places(
     read, and raises :class:`~nbkp.lockfile.LockFileError`.
     """
     observer = observer if observer is not None else InitObserver()
+    lock = read_lock_file(request.lock_file)
     volumes = init_volumes(
         Surroundings(
             config,
             resolved,
             request.scope,
-            read_lock_file(request.lock_file),
+            lock,
             system_disk=request.system_disk,
             run=run,
         ),
@@ -126,18 +127,17 @@ def init_places(
         on_result=observer.on_volume,
     )
     folders = init_folders(
-        config,
-        resolved,
-        request.scope.exports,
-        apply=request.writes,
-        acknowledged=Acknowledged(
-            shared=request.everything,
+        FolderSetup(
+            config,
+            resolved,
+            request.scope,
+            lock,
+            credential_fn,
+            apply=request.writes,
             existing_files=request.existing_files,
-            syncs=request.scope.named_syncs,
+            run=run,
         ),
-        credential_fn=credential_fn,
         on_start=observer.on_folder_start,
         on_end=observer.on_folder,
-        run=run,
     )
     return InitResult(tuple(volumes), tuple(folders))

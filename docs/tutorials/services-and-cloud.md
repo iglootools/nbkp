@@ -183,7 +183,7 @@ nbkp preflight check
 `--allow-system-disk laptop` confirms that the documents really are on the
 computer's own disk. If the folder in the bucket has files already, nbkp first
 wants to know that it is the right one
-([what it asks](../usage.md#mark-the-folders-on-cloud-storage)).
+([what it asks](../usage.md#the-folders-on-cloud-storage)).
 
 The first run records the ids beside the config, in `nbkp.lock`. Keep that file
 with the config.

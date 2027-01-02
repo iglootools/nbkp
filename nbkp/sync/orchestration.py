@@ -37,7 +37,6 @@ from nbkp.syncengine.engines import check_service, has_service_check
 from nbkp.syncengine.process import ProcessRunner, run_local_process
 from nbkp.syncengine.rclone.sharing import declared_overlaps
 from nbkp.syncengine.rsync.command import ProgressMode, run_rsync
-from nbkp.syncengine.service import RefusalKind
 
 
 def _skip_kind(status: SyncStatus) -> SyncFailureKind:
@@ -147,32 +146,15 @@ def _folder_warnings(status: SyncStatus, config: Config) -> tuple[SyncWarning, .
     overlaps = (
         declared_overlaps(sync, config) if isinstance(sync, RcloneSyncConfig) else ()
     )
-    return (
-        *_not_marked_warnings(status),
-        *(
-            SyncWarning(
-                kind=SyncWarningKind.FOLDER_OVERLAP,
-                other_sync=slug,
-                path=sharing.detail,
-                other_path=sharing.same_as or None,
-            )
-            for slug, sharing in overlaps
-        ),
+    return tuple(
+        SyncWarning(
+            kind=SyncWarningKind.FOLDER_OVERLAP,
+            other_sync=slug,
+            path=sharing.detail,
+            other_path=sharing.same_as or None,
+        )
+        for slug, sharing in overlaps
     )
-
-
-def _not_marked_warnings(status: SyncStatus) -> tuple[SyncWarning, ...]:
-    """Return what a dry run says of a folder that a run would not write to."""
-    match status.refusal_kind:
-        case (
-            RefusalKind.SENTINEL_MISSING
-            | RefusalKind.SENTINEL_OF_ANOTHER_SYNC
-            | RefusalKind.SENTINEL_SHARED_UNSAFELY
-            | RefusalKind.SENTINEL_UNREADABLE
-        ):
-            return (SyncWarning(kind=SyncWarningKind.FOLDER_NOT_MARKED),)
-        case _:
-            return ()
 
 
 def _with_service_asked_again(

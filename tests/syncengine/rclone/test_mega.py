@@ -95,7 +95,7 @@ def test_every_question_is_asked_where_the_sync_runs() -> None:
     run = (
         FakeCommandRunner()
         .on("rclone", returns=completed(1, stderr="no such host"))
-        .on("sh", returns=completed(0, sentinel_of("s"), _FROM_MEGACMD))
+        .on("sh", returns=completed(0, sentinel_of(), _FROM_MEGACMD))
     )
 
     answer = check_service(sync, config, _ENDPOINTS, credential_fn=None, run=run)

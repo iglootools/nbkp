@@ -8,7 +8,7 @@ its script takes root there.
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
-from nbkp.config import LOCAL_HOST_SLUG, SshEndpointSlug, VolumeSlug
+from nbkp.config import LOCAL_HOST_SLUG, SshEndpointSlug, SyncSlug, VolumeSlug
 from nbkp.identity.places import PlaceStatus
 from nbkp.preflight.issues import TroubleshootIssue
 from nbkp.preflight.output.remediation import TroubleshootContext
@@ -21,7 +21,6 @@ from nbkp.preflight.status.endpoint import (
 from nbkp.preflight.status.ssh import SshEndpointErrorKind, SshEndpointWarningKind
 from nbkp.preflight.status.sync import SyncErrorKind
 from nbkp.preflight.status.volume import VolumeErrorKind
-from nbkp.syncengine.service import RefusalKind
 
 
 @dataclass(frozen=True)
@@ -83,12 +82,12 @@ def shortcuts_for(
     hosts = _unique(host for issue in issues for host in _hosts_to_set_up(issue, ctx))
     volumes = _unique(v for issue in issues for v in _volumes_to_prepare(issue, ctx))
     syncs = _unique(
-        issue.sync.slug
+        SyncSlug(issue.sync.slug)
         for issue in issues
         if issue.sync is not None
-        # A folder that has another sentinel has to be looked at first.
-        and issue.error is SyncErrorKind.SERVICE_FOLDER_NOT_MARKED
-        and issue.refusal_kind is RefusalKind.SENTINEL_MISSING
+        and issue.error is SyncErrorKind.SERVICE_ID_CONFLICT
+        # A folder that has another id has to be looked at first.
+        and _is_folder_without_id(SyncSlug(issue.sync.slug), ctx)
     )
     return [
         *(
@@ -120,8 +119,8 @@ def shortcuts_for(
         *(
             [
                 Shortcut(
-                    f"See what is in the folders of {', '.join(syncs)}, to mark them"
-                    " with the same command without --dry-run",
+                    f"See what is in the folders of {', '.join(syncs)}, to give them"
+                    " an id with the same command without --dry-run",
                     ctx.invocation.command(
                         "init",
                         *(arg for slug in syncs for arg in ("--sync", slug)),
@@ -133,6 +132,12 @@ def shortcuts_for(
             else []
         ),
     ]
+
+
+def _is_folder_without_id(slug: SyncSlug, ctx: TroubleshootContext) -> bool:
+    """Return whether the cloud folder of the sync *slug* never had an id."""
+    conflict = ctx.identity.folder_conflict(slug) if ctx.identity is not None else None
+    return conflict is not None and conflict.found.status is PlaceStatus.WITHOUT_ID
 
 
 def _hosts_to_set_up(

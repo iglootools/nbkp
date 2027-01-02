@@ -1,12 +1,13 @@
 """Render what ``nbkp lock`` found and recorded, as text and JSON."""
 
 import posixpath
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
 from rich.text import Text
 
 from nbkp.config import VolumeSlug
-from nbkp.identity.lock_handler import LockRequest, LockResult
+from nbkp.credentials.output import credential_error_message
+from nbkp.identity.lock_handler import FolderAnswer, LockRequest, LockResult
 from nbkp.identity.lock_update import (
     ChangeKind,
     Leftovers,
@@ -15,6 +16,7 @@ from nbkp.identity.lock_update import (
     SourceConflict,
 )
 from nbkp.identity.look import AWAY, VolumeLook, VolumeLookKind
+from nbkp.identity.output.cloud import folder_conflicts
 from nbkp.identity.output.places import (
     line,
     look_refusal,
@@ -37,6 +39,7 @@ def format_lock_result(
         _volume_lines(look, result, names.get(look.volume_slug, look.volume_slug))
         for look in result.looks
     ]
+    cloud = [_folder_line(folder, result) for folder in result.folders]
     sources = [
         *(line(Severity.OK, _change(c)) for c in result.update.changes if c.sources),
         *(line(Severity.ERROR, source_conflict(c)) for c in result.update.sources),
@@ -54,11 +57,41 @@ def format_lock_result(
     return Text("\n").join(
         [
             *volumes,
+            *([titled("Cloud folders", cloud)] if cloud else []),
             *([titled("Destinations", sources)] if sources else []),
             *([titled("Next to the former lock", lost)] if lost else []),
             Text(f"\n{_end(result, request)}"),
         ],
     )
+
+
+def _folder_line(folder: FolderAnswer, result: LockResult) -> Text:
+    look, slug = folder.look, folder.sync_slug
+    if look is None:
+        severity = Severity.ERROR if folder.is_refused else Severity.WARNING
+        return line(severity, f"{slug}: {_unanswered(folder)}")
+    conflicts = [c for c in result.update.folders if c.sync_slug == slug]
+    if conflicts:
+        return line(Severity.ERROR, "; ".join(folder_conflicts(conflicts)))
+    changes = [c for c in result.update.changes if c.name == look.folder]
+    said = [_change(change) for change in changes if not change.sources]
+    return line(
+        Severity.OK,
+        f"{slug}: {said[0] if said else f'{look.folder}, as the lock has it'}",
+    )
+
+
+def _unanswered(folder: FolderAnswer) -> str:
+    if folder.credential_error is not None:
+        return credential_error_message(folder.credential_error)
+    elif folder.is_refused:
+        said = folder.answer.detail or "no reason was given"
+        return (
+            f"its cloud folder could not be looked at: {said}. `nbkp preflight"
+            " troubleshoot` shows how to fix it"
+        )
+    else:
+        return "skipped: its service, or the host that runs it, does not answer"
 
 
 def _volume_lines(look: VolumeLook, result: LockResult, name: str) -> Text:
@@ -85,7 +118,7 @@ def _volume_lines(look: VolumeLook, result: LockResult, name: str) -> Text:
 
 
 def _change(change: LockChange) -> str:
-    what = "this volume" if change.is_volume else change.name
+    what = "this volume" if change.is_volume else str(change.name)
     match change.kind:
         case ChangeKind.ADDED:
             return f"{what}: new"
@@ -165,13 +198,26 @@ def lock_json(result: LockResult, request: LockRequest) -> dict[str, object]:
             }
             for look in result.looks
         ],
+        "cloud_folders": [
+            {
+                "sync": folder.sync_slug,
+                "status": folder.look.found.status if folder.look is not None else None,
+                "folder": str(folder.look.folder) if folder.look is not None else None,
+                "detail": _unanswered(folder) if folder.look is None else None,
+                "cannot_share_with": [
+                    other
+                    for other, _ in (folder.look.unshareable if folder.look else ())
+                ],
+            }
+            for folder in result.folders
+        ],
         "changes": [
-            {"kind": c.kind, "name": c.name, "sources": list(c.sources)}
+            {"kind": c.kind, "name": str(c.name), "sources": list(c.sources)}
             for c in result.update.changes
         ],
         "source_conflicts": [
             {
-                "destination": c.destination,
+                "destination": str(c.destination),
                 "syncs": list(c.syncs),
                 "locked_sources": list(c.locked),
             }
@@ -199,6 +245,10 @@ def format_pruned(left: Leftovers, *, dry_run: bool) -> Text:
     return line(Severity.OK, f"{done} {_named(left)} from {LOCK_FILE}")
 
 
+def _listed(names: Iterable[object]) -> str:
+    return ", ".join(map(str, names))
+
+
 def _named(left: Leftovers) -> str:
     return "; ".join(
         [
@@ -208,8 +258,11 @@ def _named(left: Leftovers) -> str:
                 if left.endpoints
                 else []
             ),
+            *([f"cloud folders {_listed(left.folders)}"] if left.folders else []),
             *(
-                [f"sources of {', '.join(left.sources)} that no sync copies there"]
+                [
+                    f"sources of {_listed(left.sources)} that no sync copies there",
+                ]
                 if left.sources
                 else []
             ),
@@ -223,8 +276,9 @@ def leftovers_json(left: Leftovers, *, dry_run: bool = False) -> dict[str, objec
         **({"dry_run": True} if dry_run else {}),
         "volumes": list(left.volumes),
         "sync_endpoints": list(left.endpoints),
+        "cloud_folders": [str(folder) for folder in left.folders],
         "sources": {
-            slug: [str(place_id) for place_id in gone]
+            str(slug): [str(place_id) for place_id in gone]
             for slug, gone in left.sources.items()
         },
     }

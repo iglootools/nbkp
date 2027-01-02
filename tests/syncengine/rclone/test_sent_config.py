@@ -22,7 +22,7 @@ from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
 from tests.fakes import FakeCommandRunner, completed
 from tests.rclone_config import sentinel_of
 
-_READY = completed(stdout=sentinel_of("s"))
+_READY = completed(stdout=sentinel_of())
 
 _SYNC = RcloneSyncConfig(
     slug="s",
@@ -84,7 +84,7 @@ def test_what_rclone_encrypted_is_sent(tmp_path: Path) -> None:
         run=run,
     )
 
-    assert answer == ServiceAnswer()
+    assert answer == ServiceAnswer(sentinel=sentinel_of())
     [call] = run.calls
     assert call.stdin is not None
     assert "+RCLONE_ENCRYPT_V0:\n+abc\n" in call.stdin

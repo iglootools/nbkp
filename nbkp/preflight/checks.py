@@ -27,7 +27,7 @@ Which SSH endpoints phase 1 probes, and through which volume, is decided in
 
 import shutil
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 
 lazy import paramiko
@@ -259,9 +259,12 @@ def check_all_syncs(
         dst_ep_statuses,
         resolved,
         progress=progress,
+        identity=identity,
         credential_fn=credential_fn,
         run=run,
     )
+    # Only now, as the cloud folders are places too.
+    findings = identity.findings() if identity is not None else None
     observed_volume_statuses = _with_volumes_dropped_later(
         volume_statuses,
         [*src_ep_statuses.values(), *dst_ep_statuses.values()],
@@ -279,7 +282,7 @@ def check_all_syncs(
             syncs,
             src_ep_statuses,
             dst_ep_statuses,
-            services,
+            _with_conflicts(services, findings, config),
             dry_run=dry_run,
         ),
         identity=findings,
@@ -836,6 +839,7 @@ def _check_services(
     resolved_endpoints: ResolvedEndpoints,
     *,
     progress: _Progress,
+    identity: IdentityChecks | None,
     credential_fn: CredentialFn | None,
     run: VolumeCommandRunner,
 ) -> dict[SyncSlug, ServiceDiagnostics]:
@@ -861,6 +865,7 @@ def _check_services(
                     ),
                 ],
                 resolved_endpoints,
+                identity=identity,
                 credential_fn=credential_fn,
                 run=run,
                 mega=mega,
@@ -870,12 +875,35 @@ def _check_services(
     }
 
 
+def _with_conflicts(
+    services: Mapping[SyncSlug, ServiceDiagnostics],
+    findings: IdentityFindings | None,
+    config: Config,
+) -> dict[SyncSlug, ServiceDiagnostics]:
+    """Return *services* with what only all the cloud folders together tell."""
+    return {
+        slug: (
+            replace(
+                diagnostics,
+                folder=findings.folder_conflict(slug) or diagnostics.folder,
+                has_source_conflict=(
+                    findings.source_conflict_of(config.syncs[slug], config) is not None
+                ),
+            )
+            if findings is not None and diagnostics.folder is not None
+            else diagnostics
+        )
+        for slug, diagnostics in services.items()
+    }
+
+
 def _check_service(
     config: Config,
     sync: SyncConfig,
     endpoints: Sequence[SourceEndpointStatus | DestinationEndpointStatus],
     resolved_endpoints: ResolvedEndpoints,
     *,
+    identity: IdentityChecks | None,
     credential_fn: CredentialFn | None,
     run: VolumeCommandRunner,
     mega: MegaReachability,
@@ -904,20 +932,20 @@ def _check_service(
         if retrieve is not None
         else ()
     )
-    return (
-        ServiceDiagnostics(
-            answer=check_service(
-                sync,
-                config,
-                resolved_endpoints,
-                credential_fn=retrieve if not missing else None,
-                run=run,
-                mega=mega,
-            ),
-            missing_credentials=missing,
-        )
-        if runnable
-        else ServiceDiagnostics()
+    if not runnable:
+        return ServiceDiagnostics()
+    answer = check_service(
+        sync,
+        config,
+        resolved_endpoints,
+        credential_fn=retrieve if not missing else None,
+        run=run,
+        mega=mega,
+    )
+    return ServiceDiagnostics(
+        answer=answer,
+        missing_credentials=missing,
+        folder=identity.folder_found(sync, answer) if identity is not None else None,
     )
 
 

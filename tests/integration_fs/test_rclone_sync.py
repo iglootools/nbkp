@@ -47,6 +47,7 @@ from nbkp.syncengine.rclone.filters import FilterRules, find_common_file
 from nbkp.syncengine.rclone.mega import HEALTH_CHECK_FOLDER, MegaReachability
 from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
 from tests.rclone_config import (
+    FOLDER_ID,
     PASSWORD,
     Storage,
     encrypt,
@@ -472,10 +473,13 @@ def test_a_configuration_of_its_own_is_used(
     def credential_fn(_: str) -> SecretStr:
         return SecretStr(PASSWORD)
 
-    assert (
-        check_service(_EXPORT, config, {}, credential_fn=credential_fn, run=on_volume)
-        == ServiceAnswer()
-    )
+    assert check_service(
+        _EXPORT,
+        config,
+        {},
+        credential_fn=credential_fn,
+        run=on_volume,
+    ) == ServiceAnswer(sentinel=sentinel_of())
     result = transfer(
         _EXPORT,
         config,
@@ -487,47 +491,51 @@ def test_a_configuration_of_its_own_is_used(
     assert (used / "bucket" / "a b" / "a").exists()
 
 
-_NOT_MARKED = ServiceState.FOLDER_NOT_MARKED
+_READY = ServiceAnswer(sentinel=sentinel_of())
 
 
 @pytest.mark.parametrize("exists", [True, False])
-def test_an_export_without_a_sentinel_is_not_ready(
+def test_a_folder_without_a_sentinel_has_no_id(
     tmp_path: Path,
     cloud: Path,
     *,
     exists: bool,
 ) -> None:
     (cloud if exists else tmp_path / "cloud").mkdir(parents=True)
-    assert _check(tmp_path, _EXPORT) == ServiceAnswer(
-        _NOT_MARKED,
-        refusal=RefusalKind.SENTINEL_MISSING,
-    )
-
-
-def test_an_export_to_the_folder_of_another_sync_is_not_ready(
-    tmp_path: Path,
-    cloud: Path,
-) -> None:
-    mark(cloud, "other")
-    assert _check(tmp_path, _EXPORT) == ServiceAnswer(
-        _NOT_MARKED,
-        "other",
-        RefusalKind.SENTINEL_OF_ANOTHER_SYNC,
-    )
+    assert _check(tmp_path, _EXPORT) == ServiceAnswer(sentinel="")
 
 
 @pytest.mark.parametrize("content", ["", "photos", "version: 1\nsync: s\n"])
-def test_a_sentinel_that_nbkp_does_not_understand_is_not_ready(
+def test_what_a_sentinel_says_is_left_to_the_caller(
     tmp_path: Path,
     cloud: Path,
     content: str,
 ) -> None:
     cloud.mkdir(parents=True)
     (cloud / ".nbkp-dst").write_text(content)
-    assert _check(tmp_path, _EXPORT) == ServiceAnswer(
-        _NOT_MARKED,
-        refusal=RefusalKind.SENTINEL_UNREADABLE,
+    assert _check(tmp_path, _EXPORT) == ServiceAnswer(sentinel=content)
+
+
+@pytest.mark.parametrize(
+    ("sync", "other"),
+    [(_EXPORT, ".nbkp-src"), (_IMPORT, ".nbkp-dst")],
+)
+def test_the_sentinel_of_the_other_direction_is_told_apart(
+    tmp_path: Path,
+    cloud: Path,
+    sync: RcloneSyncConfig,
+    other: str,
+) -> None:
+    mark(cloud, other)
+    check = check_folder(
+        sync,
+        _config(tmp_path, sync),
+        {},
+        credential_fn=lambda _: SecretStr(PASSWORD),
+        run=_run_with_config(tmp_path),
     )
+    assert check.answer == ServiceAnswer(sentinel="")
+    assert check.other_sentinel == sentinel_of()
 
 
 def _mark(tmp_path: Path, sync: RcloneSyncConfig = _EXPORT) -> ServiceAnswer:
@@ -535,16 +543,23 @@ def _mark(tmp_path: Path, sync: RcloneSyncConfig = _EXPORT) -> ServiceAnswer:
         sync,
         _config(tmp_path, sync, password=False),
         {},
+        folder_id=FOLDER_ID,
         credential_fn=no_credential_fn,
         run=_run_with_config(tmp_path),
     )
 
 
-@pytest.mark.parametrize("before", [None, "other"])
-def test_marking_a_folder_makes_its_sync_ready(
+@pytest.mark.parametrize(
+    ("sync", "name"),
+    [(_EXPORT, ".nbkp-dst"), (_IMPORT, ".nbkp-src")],
+)
+@pytest.mark.parametrize("before", [None, "version: 2\nsyncs: [s]\n"])
+def test_a_folder_gets_its_id(
     tmp_path: Path,
-    before: str | None,
     storage: Storage,
+    sync: RcloneSyncConfig,
+    name: str,
+    before: str | None,
 ) -> None:
     write_config(
         tmp_path / "rclone.conf",
@@ -552,17 +567,14 @@ def test_marking_a_folder_makes_its_sync_ready(
         storage,
         encrypted=False,
     )
-    (tmp_path / "cloud").mkdir()
+    folder = tmp_path / "cloud" / "bucket" / "a b"
+    folder.mkdir(parents=True)
     if before is not None:
-        mark(tmp_path / "cloud" / "bucket" / "a b", before)
+        (folder / name).write_text(before)
 
-    assert _mark(tmp_path) == ServiceAnswer()
-    assert _check(tmp_path, _EXPORT, None) == ServiceAnswer()
-    assert _tree(tmp_path / "cloud") == [
-        "bucket",
-        "bucket/a b",
-        "bucket/a b/.nbkp-dst",
-    ]
+    assert _mark(tmp_path, sync) == _READY
+    assert _check(tmp_path, sync, None) == _READY
+    assert _tree(tmp_path / "cloud") == ["bucket", "bucket/a b", f"bucket/a b/{name}"]
 
 
 @pytest.fixture
@@ -579,16 +591,24 @@ def s3_cloud(tmp_path: Path) -> Iterator[Path]:
         yield folder / "photos"
 
 
-def test_a_bucket_is_marked_and_checked(tmp_path: Path, s3_cloud: Path) -> None:
-    not_marked = _check(tmp_path, _EXPORT, None)
-    assert not_marked.refusal is RefusalKind.SENTINEL_MISSING
+@pytest.mark.parametrize(
+    ("sync", "name"),
+    [(_EXPORT, ".nbkp-dst"), (_IMPORT, ".nbkp-src")],
+)
+def test_a_bucket_gets_its_id(
+    tmp_path: Path,
+    s3_cloud: Path,
+    sync: RcloneSyncConfig,
+    name: str,
+) -> None:
+    """A wrong path is an empty folder there, and no error: only the id tells."""
+    assert _check(tmp_path, sync, None) == ServiceAnswer(sentinel="")
 
-    assert _mark(tmp_path) == ServiceAnswer()
-    assert _tree(s3_cloud)[-1] == "bucket/a b/.nbkp-dst"
+    assert _mark(tmp_path, sync) == _READY
+    assert _tree(s3_cloud)[-1] == f"bucket/a b/{name}"
 
-    (s3_cloud / "bucket" / "a b" / ".nbkp-dst").write_text("")
-    unreadable = _check(tmp_path, _EXPORT, None)
-    assert unreadable.refusal is RefusalKind.SENTINEL_UNREADABLE
+    (s3_cloud / "bucket" / "a b" / name).write_text("")
+    assert _check(tmp_path, sync, None) == ServiceAnswer(sentinel="")
 
 
 def _crypt_config(tmp_path: Path, password: str, storage: Storage) -> None:
@@ -607,7 +627,7 @@ def test_names_encrypted_with_another_password_are_told(
     (tmp_path / "encrypted").mkdir()
     sync = _EXPORT.model_copy(update={"path": ""})
     _crypt_config(tmp_path, "first", storage)
-    assert _mark(tmp_path, sync) == ServiceAnswer()
+    assert _mark(tmp_path, sync) == _READY
 
     _crypt_config(tmp_path, "second", storage)
     check = check_folder(
@@ -618,7 +638,7 @@ def test_names_encrypted_with_another_password_are_told(
         run=_run_with_config(tmp_path),
     )
 
-    assert check.answer.refusal is RefusalKind.SENTINEL_MISSING
+    assert check.answer == ServiceAnswer(sentinel="")
     assert check.names == ()
     assert check.hides_names
 
@@ -652,7 +672,7 @@ def test_two_syncs_share_a_folder_and_leave_the_files_of_the_other(
     for name in ("old.jpg", "albums/old.json"):
         (cloud / name).parent.mkdir(parents=True, exist_ok=True)
         (cloud / name).touch()
-    mark(cloud, "s", "albums")
+    mark(cloud)
 
     assert _run(tmp_path, photos).returncode == 0
     assert _tree(cloud) == [".nbkp-dst", "a.jpg", "albums", "albums/old.json"]
@@ -717,7 +737,7 @@ def _lets_through(filters: FilterRules, name: str) -> bool:
     return find_common_file(filters, only) == (name, name)
 
 
-def test_an_import_needs_its_folder_and_no_sentinel(
+def test_an_import_needs_its_folder(
     tmp_path: Path,
     cloud: Path,
 ) -> None:
@@ -728,7 +748,7 @@ def test_an_import_needs_its_folder_and_no_sentinel(
         " directory not found",
     )
     cloud.mkdir(parents=True)
-    assert _check(tmp_path, _IMPORT) == ServiceAnswer()
+    assert _check(tmp_path, _IMPORT) == ServiceAnswer(sentinel="")
 
 
 @pytest.mark.usefixtures("cloud")
@@ -740,13 +760,14 @@ def test_a_remote_whose_own_folder_is_missing_is_a_refusal(
     path: str,
 ) -> None:
     """It more likely moved: an export would start over in a new one."""
+    name = ".nbkp-dst" if sync is _EXPORT else ".nbkp-src"
     sync = sync.model_copy(update={"path": path})
     answer = _check(tmp_path, sync)
     assert answer.state is ServiceState.REFUSED
     assert answer.refusal is RefusalKind.REMOTE_FOLDER_MISSING
 
-    mark(tmp_path / "cloud" / path)
-    assert _check(tmp_path, sync) == ServiceAnswer()
+    mark(tmp_path / "cloud" / path, name)
+    assert _check(tmp_path, sync) == _READY
 
 
 @pytest.mark.usefixtures("cloud")
@@ -778,7 +799,7 @@ def test_a_password_for_a_configuration_in_clear_is_a_refusal(
     answer = _check(tmp_path, _EXPORT)
     assert answer.state is ServiceState.REFUSED
     assert "is not encrypted" in answer.detail
-    assert _check(tmp_path, _EXPORT, None) == ServiceAnswer()
+    assert _check(tmp_path, _EXPORT, None) == _READY
 
 
 @pytest.mark.parametrize(
@@ -900,7 +921,7 @@ class _FakeMegacmd(BaseHTTPRequestHandler):
     """
     Answers as MEGAcmd's WebDAV server, which serves ``/handle/photos`` only.
 
-    Each folder below has the sentinel of the sync ``s``.
+    Each folder below has a sentinel for an export.
 
     It lists from memory, and hands only what changes a folder over to MEGA. Like the
     real one, it signs its listings alone.
@@ -942,7 +963,7 @@ class _FakeMegacmd(BaseHTTPRequestHandler):
                 self._answer(403)
 
     def do_GET(self) -> None:  # noqa: DC04 -- called by its name
-        self._answer(200, sentinel_of("s"))
+        self._answer(200, sentinel_of())
 
     def do_MKCOL(self) -> None:  # noqa: DC04 -- called by its name
         if self.mega_is_there:
@@ -980,7 +1001,7 @@ def _folder(path: str) -> str:
 
 
 def _file(path: str) -> str:
-    size = len(sentinel_of("s"))
+    size = len(sentinel_of())
     return _entry(path, f"<d:getcontentlength>{size}</d:getcontentlength>")
 
 
@@ -1016,7 +1037,7 @@ _WHOLE_REMOTE = _EXPORT.model_copy(update={"path": ""})
         (
             "handle/photos",
             _EXPORT.model_copy(update={"path": "missing"}),
-            ServiceState.FOLDER_NOT_MARKED,
+            ServiceState.READY,
         ),
         ("handle/renamed", _WHOLE_REMOTE, RefusalKind.REMOTE_FOLDER_MISSING),
         ("handle/renamed", _EXPORT, RefusalKind.REMOTE_FOLDER_MISSING),
@@ -1181,7 +1202,7 @@ def test_a_configuration_that_is_sent_is_used(tmp_path: Path, storage: Storage) 
     content += storage.section
     # A sign-in that is not there yet cannot be renewed.
     content += _remote("other", type="drive", token="")
-    assert _check_sent(tmp_path, content) == ServiceAnswer()
+    assert _check_sent(tmp_path, content) == _READY
 
 
 @pytest.mark.parametrize(

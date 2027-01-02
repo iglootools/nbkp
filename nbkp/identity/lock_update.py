@@ -9,11 +9,18 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum, auto
 from uuid import UUID
 
-from nbkp.config import Config, SyncEndpointSlug, SyncSlug, VolumeSlug
+from nbkp.config import Config, RcloneSyncConfig, SyncEndpointSlug, SyncSlug, VolumeSlug
+from nbkp.identity.cloud import (
+    FolderLook,
+    destination_end,
+    folder_of,
+    source_end,
+    tell_together,
+)
 from nbkp.identity.look import PlaceLook, VolumeLook
 from nbkp.identity.places import PlaceStatus
 from nbkp.identity.scope import Scope
-from nbkp.lockfile import Lock
+from nbkp.lockfile import CloudFolder, EndSlug, Lock
 
 
 class SourcesStatus(StrEnum):
@@ -61,18 +68,15 @@ class ConfigSources:
     """Whether one of them has no id in the lock, such as a drive that is away."""
 
 
-def sources_of(
-    config: Config,
-    lock: Lock,
-) -> dict[SyncEndpointSlug, ConfigSources]:
+def sources_of(config: Config, lock: Lock) -> dict[EndSlug, ConfigSources]:
     """Return the sources of each destination, also of the syncs that are disabled."""
-    sources: dict[SyncEndpointSlug, ConfigSources] = {}
+    sources: dict[EndSlug, ConfigSources] = {}
     for sync in config.syncs.values():
-        destination, source = config.destination_slug(sync), config.source_slug(sync)
+        destination, source = destination_end(sync, config), source_end(sync, config)
         if destination is None:
             continue
         before = sources.get(destination, ConfigSources())
-        place = lock.sync_endpoints.get(source) if source is not None else None
+        place = lock.end(source) if source is not None else None
         sources[destination] = ConfigSources(
             (*before.syncs, sync.slug),
             before.ids | ({place.id} if place is not None else set()),
@@ -87,25 +91,32 @@ class Leftovers:
 
     volumes: tuple[VolumeSlug, ...] = ()
     endpoints: tuple[SyncEndpointSlug, ...] = ()
-    sources: Mapping[SyncEndpointSlug, tuple[UUID, ...]] = field(default_factory=dict)
+    folders: tuple[CloudFolder, ...] = ()
+    sources: Mapping[EndSlug, tuple[UUID, ...]] = field(default_factory=dict)
     """By destination, those that no sync copies there any more."""
 
     def __bool__(self) -> bool:
         """Return whether there is anything."""
-        return bool(self.volumes or self.endpoints or self.sources)
+        return bool(self.volumes or self.endpoints or self.folders or self.sources)
 
 
 def leftovers(config: Config, lock: Lock) -> Leftovers:
     """Return what *lock* has and *config* does not, which needs no drive to tell."""
+    used = {
+        folder_of(sync, config)
+        for sync in config.syncs.values()
+        if isinstance(sync, RcloneSyncConfig)
+    }
     return Leftovers(
         volumes=tuple(s for s in lock.volumes if s not in config.volumes),
         endpoints=tuple(
             s for s in lock.sync_endpoints if s not in config.sync_endpoints
         ),
+        folders=tuple(f for f in lock.cloud_folders if f not in used),
         sources={
             slug: gone
             for slug, current in sources_of(config, lock).items()
-            if (place := lock.sync_endpoints.get(slug)) is not None
+            if (place := lock.end(slug)) is not None
             and compare_sources(
                 place.sources,
                 current.ids,
@@ -120,9 +131,10 @@ def leftovers(config: Config, lock: Lock) -> Leftovers:
 def prune(lock: Lock, left: Leftovers) -> Lock:
     """Return *lock* without what is *left* over."""
     for slug, gone in left.sources.items():
-        kept = [i for i in lock.sync_endpoints[slug].sources if i not in gone]
+        place = lock.end(slug)
+        kept = [i for i in place.sources if i not in gone] if place is not None else []
         lock = lock.with_sources(slug, kept)
-    return lock.without(left.volumes, left.endpoints)
+    return lock.without(left.volumes, [*left.endpoints, *left.folders])
 
 
 class ChangeKind(StrEnum):
@@ -141,7 +153,7 @@ class LockChange:
     """One entry that changes."""
 
     kind: ChangeKind
-    name: VolumeSlug | SyncEndpointSlug
+    name: VolumeSlug | EndSlug
     is_volume: bool = False
     sources: tuple[str, ...] = ()
     """The names of the sources that it gets."""
@@ -160,7 +172,7 @@ class PlaceConflict:
 class SourceConflict:
     """A destination that would become the copy of something else."""
 
-    destination: SyncEndpointSlug
+    destination: EndSlug
     syncs: tuple[SyncSlug, ...]
     locked: tuple[str, ...]
     """The names of the sources that the lock has."""
@@ -173,12 +185,14 @@ class LockUpdate:
     lock: Lock
     changes: tuple[LockChange, ...] = ()
     places: tuple[PlaceConflict, ...] = ()
+    folders: tuple[FolderLook, ...] = ()
+    """The cloud folders that cannot be recorded as they are, by sync."""
     sources: tuple[SourceConflict, ...] = ()
 
     @property
     def has_conflicts(self) -> bool:
         """Return whether something is left that a person has to handle."""
-        return bool(self.places or self.sources)
+        return bool(self.places or self.folders or self.sources)
 
 
 def update(
@@ -186,9 +200,10 @@ def update(
     lock: Lock,
     looks: Sequence[VolumeLook],
     scope: Scope,
+    folders: Sequence[FolderLook] = (),
 ) -> LockUpdate:
     """
-    Return *lock* with what *looks* found, apart from what conflicts with it.
+    Return *lock* with what was found on drives and services, without the conflicts.
 
     What *scope* names is accepted as it is, unless it is a mistake in the config. What
     is on a drive that is away keeps its entry.
@@ -201,10 +216,40 @@ def update(
             # The folders of another drive are not those of this one.
             if place.is_volume and is_refused:
                 break
+    for folder in tell_together(folders, config, lock):
+        result = _with_folder(result, folder, scope)
+    # What a mistake in the config copies there is not one of its sources.
+    refused = {look.folder for look in result.folders}
+    destinations: set[EndSlug] = {
+        *scope.endpoints,
+        *(folder_of(sync, config) for sync in scope.cloud_syncs),
+    }
     for slug, current in sources_of(config, result.lock).items():
-        if slug in scope.endpoints and slug in result.lock.sync_endpoints:
+        if slug in destinations - refused and result.lock.end(slug) is not None:
             result = _with_sources(result, slug, current, scope)
     return result
+
+
+def _with_folder(result: LockUpdate, look: FolderLook, scope: Scope) -> LockUpdate:
+    found_id, locked = look.found.found_id, result.lock.end(look.folder)
+    is_named = look.sync_slug in scope.named_syncs
+    match look.found.status:
+        case _ if look.unshareable or found_id is None:
+            return replace(result, folders=(*result.folders, look))
+        # Another sync that shares the folder may have been first.
+        case _ if locked is not None and locked.id == found_id:
+            return result
+        case PlaceStatus.NOT_LOCKED:
+            kind = ChangeKind.ADDED
+        case PlaceStatus.ANOTHER if is_named:
+            kind = ChangeKind.ACCEPTED
+        case _:
+            return replace(result, folders=(*result.folders, look))
+    return replace(
+        result,
+        lock=result.lock.with_end(look.folder, found_id),
+        changes=(*result.changes, LockChange(kind, look.folder)),
+    )
 
 
 def _with_place(
@@ -232,7 +277,7 @@ def _with_place(
         lock=(
             result.lock.with_volume(VolumeSlug(place.name), found_id)
             if place.is_volume
-            else result.lock.with_endpoint(SyncEndpointSlug(place.name), found_id)
+            else result.lock.with_end(SyncEndpointSlug(place.name), found_id)
         ),
         changes=(*result.changes, LockChange(kind, place.name, place.is_volume)),
     )
@@ -240,12 +285,13 @@ def _with_place(
 
 def _with_sources(
     result: LockUpdate,
-    slug: SyncEndpointSlug,
+    slug: EndSlug,
     current: ConfigSources,
     scope: Scope,
 ) -> LockUpdate:
     lock = result.lock
-    locked = lock.sync_endpoints[slug].sources
+    place = lock.end(slug)
+    locked = place.sources if place is not None else ()
     match compare_sources(locked, current.ids, has_unknown=current.has_unknown):
         case SourcesStatus.SAME | SourcesStatus.LEFT_OVER:
             return result
@@ -268,9 +314,12 @@ def _with_sources(
 
 def source_names(lock: Lock, ids: Collection[UUID]) -> Iterator[str]:
     """Yield the names that *lock* has for *ids*, or the id of one that has none."""
-    names = {place.id: slug for slug, place in lock.sync_endpoints.items()}
+    names = {
+        **{place.id: str(folder) for folder, place in lock.cloud_folders.items()},
+        **{place.id: str(slug) for slug, place in lock.sync_endpoints.items()},
+    }
     for place_id in ids:
-        yield names.get(place_id, SyncEndpointSlug(str(place_id)))
+        yield names.get(place_id, str(place_id))
 
 
 @dataclass(frozen=True)
@@ -289,6 +338,7 @@ def forgotten(before: Lock, after: Lock) -> Forgotten:
             (s, p, after.sync_endpoints.get(s))
             for s, p in before.sync_endpoints.items()
         ),
+        *((str(f), p, after.end(f)) for f, p in before.cloud_folders.items()),
     ]
     return Forgotten(
         gone=tuple(str(slug) for slug, _, now in pairs if now is None),

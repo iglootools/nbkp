@@ -59,12 +59,13 @@ from nbkp.disks import (
     umount_volumes,
 )
 from nbkp.identity.folders import (
-    Acknowledged,
     FolderInitKind,
+    FolderSetup,
     init_folders,
 )
 from nbkp.identity.scope import scope_of
 from nbkp.kebab import kebab
+from nbkp.lockfile import Lock
 from nbkp.policy import Severity
 from nbkp.preflight import probe_filesystem_type, probe_reflink_support
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
@@ -877,20 +878,22 @@ def docker_demo_config(
 
 
 def mark_cloud_folders(config: Config, resolved: ResolvedEndpoints) -> None:
-    """Mark the folders that the syncs of *config* write to on a cloud service."""
+    """Give an id to the folders of the syncs of *config* on a cloud service."""
     folders = init_folders(
-        config,
-        resolved,
-        scope_of(config).exports,
-        apply=True,
-        acknowledged=Acknowledged(),
-        credential_fn=no_credential_fn,
+        FolderSetup(
+            config,
+            resolved,
+            scope_of(config),
+            Lock(),
+            no_credential_fn,
+            apply=True,
+        ),
     )
     left = next((f for f in folders if f.kind is not FolderInitKind.MARKED), None)
     if left is not None:
         raise SeedError(
             SeedErrorKind.STORAGE_SETUP_FAILED,
-            f"{left.folder} is not marked: {left.detail or kebab(left.kind)}",
+            f"{left.folder} has no id: {left.detail or kebab(left.kind)}",
         )
 
 

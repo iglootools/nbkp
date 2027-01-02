@@ -5,8 +5,10 @@ from uuid import UUID
 
 import pytest
 
-from nbkp.config import SyncEndpointSlug, VolumeSlug
+from nbkp.config import ServiceSlug, SyncEndpointSlug, VolumeSlug
 from nbkp.lockfile import (
+    CloudFolder,
+    EndSlug,
     Lock,
     LockedPlace,
     LockFileError,
@@ -16,10 +18,12 @@ from nbkp.lockfile import (
 )
 
 _A, _B = (UUID(int=n, version=4) for n in (1, 2))
+_FOLDER = CloudFolder(ServiceSlug("cloud"), "backup/media")
 _LOCK = (
     Lock()
     .with_volume(VolumeSlug("usb"), _A)
-    .with_endpoint(SyncEndpointSlug("photos"), _B)
+    .with_end(SyncEndpointSlug("photos"), _B)
+    .with_end(_FOLDER, _A)
 )
 
 
@@ -30,7 +34,7 @@ def test_what_is_written_is_read_back(tmp_path: Path) -> None:
 
     assert read_lock_file(path) == _LOCK
     lines = [line for line in path.read_text().splitlines() if line[0] not in "# "]
-    assert lines == ["version: 1", "volumes:", "sync-endpoints:"]
+    assert lines == ["version: 1", "volumes:", "sync-endpoints:", "services:"]
     assert list(tmp_path.iterdir()) == [path]
 
 
@@ -80,16 +84,16 @@ def test_a_file_that_cannot_be_read_or_written_says_so(tmp_path: Path) -> None:
     assert raised.value.kind is LockFileErrorKind.UNWRITABLE
 
 
-def test_sources_are_kept_in_order_and_outlive_another_id() -> None:
-    photos = SyncEndpointSlug("photos")
+@pytest.mark.parametrize("end", [SyncEndpointSlug("photos"), _FOLDER])
+def test_sources_are_kept_in_order_and_outlive_another_id(end: EndSlug) -> None:
+    lock = _LOCK.with_sources(end, [_B, _A]).with_end(end, _A)
 
-    lock = _LOCK.with_sources(photos, [_B, _A]).with_endpoint(photos, _A)
-
-    assert lock.sync_endpoints[photos] == LockedPlace(id=_A, sources=(_A, _B))
+    assert lock.end(end) == LockedPlace(id=_A, sources=(_A, _B))
 
 
 def test_entries_are_left_out_by_name() -> None:
-    kept = _LOCK.without([VolumeSlug("usb")], [SyncEndpointSlug("docs")])
+    kept = _LOCK.without([VolumeSlug("usb")], [SyncEndpointSlug("docs"), _FOLDER])
 
     assert not kept.volumes
     assert set(kept.sync_endpoints) == {"photos"}
+    assert not kept.services

@@ -1,40 +1,45 @@
-"""What ``nbkp init`` finds in the folders on cloud services, and marking them."""
+"""What ``nbkp init`` finds in the folders on cloud services, and giving them an id."""
 
-from collections.abc import Callable, Collection, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field, replace
 from enum import StrEnum, auto
+from uuid import uuid4
 
 from nbkp.config import Config, RcloneSyncConfig, SyncSlug
 from nbkp.credentials import CredentialError, CredentialFn
+from nbkp.identity.cloud import FolderLook, destination_end, folder_of, tell_folder
+from nbkp.identity.places import PlaceStatus, identify
+from nbkp.identity.scope import Scope
+from nbkp.lockfile import Lock
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
 from nbkp.syncengine.host import host_volume
 from nbkp.syncengine.rclone.check import FolderCheck, check_folder, mark_folder
-from nbkp.syncengine.rclone.engine import remote_path
+from nbkp.syncengine.rclone.engine import is_export, remote_path
 from nbkp.syncengine.rclone.mega import MegaReachability
-from nbkp.syncengine.rclone.sharing import Sharing, can_share, compare_syncs
-from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
+from nbkp.syncengine.service import ServiceState
 
 
 class FolderInitKind(StrEnum):
     """What there was to do about the folder of a sync on a service."""
 
     THERE = auto()
-    """Its sentinel names the sync already."""
+    """It has an id already."""
     NOT_MARKED = auto()
-    """It would be marked."""
+    """It would get one."""
     MARKED = auto()
     HAS_FILES = auto()
     """Nothing says whose files are there, and a run deletes what its source lacks."""
     HIDES_NAMES = auto()
     """It has names that rclone cannot decrypt, as with another password."""
-    OF_ANOTHER_SYNC = auto()
-    CAN_BE_SHARED = auto()
-    """It has other syncs, and this one can write there too."""
-    SHARED_UNSAFELY = auto()
-    """It has this sync and another, which cannot both write there."""
-    UNREADABLE = auto()
+    EMPTY = auto()
+    """It is to be copied from, and there is nothing in it."""
+    LOST_ID = auto()
+    """The lock has an id for it, and there is none there."""
+    NOT_UNDERSTOOD = auto()
     """nbkp does not understand its sentinel."""
+    CONFLICT = auto()
+    """It is not the one of the lock, or a mistake in the config."""
     NO_ANSWER = auto()
     """The service, or the host of the sync, is not there now."""
     NO_CREDENTIAL = auto()
@@ -43,14 +48,9 @@ class FolderInitKind(StrEnum):
 
 
 CAN_BE_MARKED = frozenset(
-    {
-        FolderInitKind.NOT_MARKED,
-        FolderInitKind.MARKED,
-        FolderInitKind.HAS_FILES,
-        FolderInitKind.CAN_BE_SHARED,
-    },
+    {FolderInitKind.NOT_MARKED, FolderInitKind.MARKED, FolderInitKind.HAS_FILES},
 )
-"""The folders that are marked now, or can be."""
+"""The folders that get an id now, or can."""
 
 _DONE = frozenset(
     {
@@ -60,8 +60,6 @@ _DONE = frozenset(
         FolderInitKind.NO_ANSWER,
     },
 )
-_WAITING = frozenset({FolderInitKind.HAS_FILES, FolderInitKind.CAN_BE_SHARED})
-"""Those that only wait for a person to look at them."""
 
 
 @dataclass(frozen=True)
@@ -72,30 +70,15 @@ class FolderInit:
     folder: str
     """As rclone takes it: ``remote:path``."""
     kind: FolderInitKind
+    look: FolderLook | None = None
+    """Which folder it is, when its service said it."""
     detail: str = ""
-    """Why it failed or, for a folder of another sync, which one."""
+    """Why it failed."""
     names: tuple[str, ...] = ()
     """What the folder holds."""
-    shared_with: tuple[SyncSlug, ...] = ()
-    """The other syncs that have the folder too, or would once it is marked."""
-    unshareable: tuple[tuple[SyncSlug, Sharing], ...] = ()
-    """Those that cannot share it with this one, and why: they lose it once marked."""
     hides_names: bool = False
     """Whether it has names that rclone cannot decrypt."""
     credential_error: CredentialError | None = None
-
-
-@dataclass(frozen=True)
-class Acknowledged:
-    """Which folders a person says are the right ones, although they have files."""
-
-    shared: bool = False
-    """Every folder that can be shared with the syncs that have it."""
-    existing_files: bool = False
-    """Every folder with files and no sentinel."""
-    syncs: frozenset[SyncSlug] = frozenset()
-    """The syncs that a person named, which can also get the folder of a sync that the
-    config does not have."""
 
 
 def folders_failed(results: Sequence[FolderInit], *, can_wait: bool = False) -> bool:
@@ -104,54 +87,50 @@ def folders_failed(results: Sequence[FolderInit], *, can_wait: bool = False) -> 
 
     With *can_wait*, not what only waits for a person to look at it.
     """
-    done = _DONE | _WAITING if can_wait else _DONE
+    done = _DONE | {FolderInitKind.HAS_FILES} if can_wait else _DONE
     return any(result.kind not in done for result in results)
 
 
+@dataclass(frozen=True)
+class FolderSetup:
+    """What every cloud folder is prepared with."""
+
+    config: Config
+    resolved: ResolvedEndpoints
+    scope: Scope
+    lock: Lock
+    credential_fn: CredentialFn
+    apply: bool
+    existing_files: bool = False
+    """A person says that the files of every folder may be there."""
+    run: VolumeCommandRunner = run_on_volume
+    mega: MegaReachability = field(default_factory=MegaReachability)
+
+
 def init_folders(
-    config: Config,
-    resolved: ResolvedEndpoints,
-    syncs: Collection[RcloneSyncConfig],
+    setup: FolderSetup,
     *,
-    apply: bool,
-    acknowledged: Acknowledged,
-    credential_fn: CredentialFn,
     on_start: Callable[[SyncSlug], None] = lambda _: None,
     on_end: Callable[[FolderInit], None] = lambda _: None,
-    run: VolumeCommandRunner = run_on_volume,
 ) -> list[FolderInit]:
-    """Look at the folder of each of *syncs*, and mark it with *apply*."""
-    mega = MegaReachability()
-
-    def init(sync: RcloneSyncConfig) -> FolderInit:
+    """Look at the folder of each cloud sync, and give it an id if it can have one."""
+    results: list[FolderInit] = []
+    # In turn: several syncs can have one folder, and so one id.
+    for sync in setup.scope.cloud_syncs:
         on_start(sync.slug)
-        result = _init(
-            sync,
-            config,
-            resolved,
-            apply=apply,
-            acknowledged=acknowledged,
-            credential_fn=credential_fn,
-            run=run,
-            mega=mega,
-        )
+        before = [result.look for result in results if result.look is not None]
+        result = _init(sync, before, setup)
         on_end(result)
-        return result
-
-    return [init(sync) for sync in syncs]
+        results.append(result)
+    return results
 
 
 def _init(
     sync: RcloneSyncConfig,
-    config: Config,
-    resolved: ResolvedEndpoints,
-    *,
-    apply: bool,
-    acknowledged: Acknowledged,
-    credential_fn: CredentialFn,
-    run: VolumeCommandRunner,
-    mega: MegaReachability,
+    before: Sequence[FolderLook],
+    setup: FolderSetup,
 ) -> FolderInit:
+    config, resolved = setup.config, setup.resolved
     folder = remote_path(sync, config)
     if location_excluded(host_volume(sync, config), resolved):
         return FolderInit(sync.slug, folder, FolderInitKind.NO_ANSWER)
@@ -160,110 +139,123 @@ def _init(
             sync,
             config,
             resolved,
-            credential_fn=credential_fn,
-            run=run,
-            mega=mega,
+            credential_fn=setup.credential_fn,
+            run=setup.run,
+            mega=setup.mega,
         )
-        names = _own_names(check.names)
-        others = [owner for owner in check.owners if owner != sync.slug]
-        sharing = tuple(o for o in others if can_share(sync, o, config))
-        unshareable = tuple(
-            (o, compare_syncs(sync, o, config)) for o in others if o not in sharing
-        )
-        kind = folder_init_kind(
-            check,
-            has_files=bool(names),
-            shares=not unshareable,
-            is_named=sync.slug in acknowledged.syncs,
-            is_free=not any(other in config.syncs for other, _ in unshareable),
-            shares_all=acknowledged.shared,
-            existing_files=acknowledged.existing_files,
-        )
+        said = check.answer.sentinel
+        if said is None:
+            kind = _unanswered_kind(check.answer.state)
+            return FolderInit(sync.slug, folder, kind, detail=check.answer.detail)
+        look = tell_folder(sync, [said], before, config, setup.lock)
+        names = tuple(n for n in check.names if not n.startswith(".nbkp-"))
         found = FolderInit(
             sync.slug,
             folder,
-            kind,
-            check.answer.detail,
-            names,
-            shared_with=sharing,
-            unshareable=unshareable,
+            folder_init_kind(
+                look,
+                has_files=bool(names),
+                hides_names=check.hides_names,
+                fills=is_export(sync, config),
+                is_filled=_is_filled(sync, config),
+                is_named=sync.slug in setup.scope.named_syncs,
+                existing_files=setup.existing_files,
+            ),
+            look,
+            names=names,
             hides_names=check.hides_names,
         )
-        if not (apply and kind is FolderInitKind.NOT_MARKED):
+        if not (setup.apply and found.kind is FolderInitKind.NOT_MARKED):
             return found
-        answer = mark_folder(
-            sync,
-            config,
-            resolved,
-            shared_with=sharing,
-            credential_fn=credential_fn,
-            run=run,
-            mega=mega,
-        )
+        return _mark(sync, found, check, before, setup)
     except CredentialError as e:
         kind = FolderInitKind.NO_CREDENTIAL
         return FolderInit(sync.slug, folder, kind, credential_error=e)
-    return replace(found, kind=_marked_kind(answer), detail=answer.detail)
 
 
-def _own_names(names: Sequence[str]) -> tuple[str, ...]:
-    """Return *names* less those that nbkp makes, and that no sync touches."""
-    return tuple(name for name in names if not name.startswith(".nbkp-"))
+def _is_filled(sync: RcloneSyncConfig, config: Config) -> bool:
+    """Return whether another sync copies to the folder that *sync* copies from."""
+    folder = folder_of(sync, config)
+    return any(destination_end(s, config) == folder for s in config.syncs.values())
+
+
+def _mark(
+    sync: RcloneSyncConfig,
+    found: FolderInit,
+    check: FolderCheck,
+    before: Sequence[FolderLook],
+    setup: FolderSetup,
+) -> FolderInit:
+    """Give the folder of *sync* an id, the one of its other sentinel if it has it."""
+    config = setup.config
+    own = folder_of(sync, config)
+    here = [look.found.found_id for look in before if look.folder == own]
+    other = identify([check.other_sentinel or ""], None, ()).found_id
+    known = [i for i in (other, *here) if i is not None]
+    answer = mark_folder(
+        sync,
+        config,
+        setup.resolved,
+        folder_id=known[0] if known else uuid4(),
+        credential_fn=setup.credential_fn,
+        run=setup.run,
+        mega=setup.mega,
+    )
+    if answer.sentinel is None:
+        kind = _unanswered_kind(answer.state)
+        return replace(found, kind=kind, detail=answer.detail)
+    look = tell_folder(sync, [answer.sentinel], before, config, setup.lock)
+    is_there = look.found.found_id is not None
+    kind = FolderInitKind.MARKED if is_there else FolderInitKind.REFUSED
+    return replace(found, kind=kind, look=look)
 
 
 def folder_init_kind(
-    check: FolderCheck,
+    look: FolderLook,
     *,
     has_files: bool,
-    shares: bool,
+    hides_names: bool,
+    fills: bool,
+    is_filled: bool,
     is_named: bool,
-    is_free: bool,
-    shares_all: bool,
     existing_files: bool,
 ) -> FolderInitKind:
     """
-    Return what to do about a folder in which *check* found *has_files*.
+    Return what to do about a folder that is what *look* says.
 
-    *shares* says whether the sync can share it with all those that have it, and
-    *is_free* that those that it cannot share it with are not in the config. *is_named*
-    says that a person named the sync, *shares_all* that they accept every folder that
-    can be shared, and *existing_files* every one with files and no sentinel.
+    *fills* says that the sync copies to it, and *is_filled* that some sync does.
+    *is_named* says that a person named the sync, and *existing_files* that they accept
+    the files of every folder.
     """
-    match check.answer.state, check.answer.refusal:
-        case ServiceState.READY, _:
+    match look.found.status:
+        case _ if look.unshareable:
+            return FolderInitKind.CONFLICT
+        case PlaceStatus.LOCKED | PlaceStatus.NOT_LOCKED:
             return FolderInitKind.THERE
-        case ServiceState.NO_ANSWER, _:
-            return FolderInitKind.NO_ANSWER
-        case ServiceState.FOLDER_NOT_MARKED, _ if is_named and is_free:
-            return FolderInitKind.NOT_MARKED
-        case ServiceState.FOLDER_NOT_MARKED, RefusalKind.SENTINEL_OF_ANOTHER_SYNC:
-            if not shares:
-                return FolderInitKind.OF_ANOTHER_SYNC
-            return (
-                FolderInitKind.NOT_MARKED
-                if shares_all
-                else FolderInitKind.CAN_BE_SHARED
-            )
-        case ServiceState.FOLDER_NOT_MARKED, RefusalKind.SENTINEL_SHARED_UNSAFELY:
-            return FolderInitKind.SHARED_UNSAFELY
-        case ServiceState.FOLDER_NOT_MARKED, RefusalKind.SENTINEL_UNREADABLE:
-            return FolderInitKind.UNREADABLE
-        case ServiceState.FOLDER_NOT_MARKED, _ if check.hides_names:
-            return FolderInitKind.HIDES_NAMES
-        case ServiceState.FOLDER_NOT_MARKED, _ if has_files and not existing_files:
-            return FolderInitKind.HAS_FILES
-        case ServiceState.FOLDER_NOT_MARKED, _:
-            return FolderInitKind.NOT_MARKED
+        case PlaceStatus.WITHOUT_ID | PlaceStatus.LOST_ID | PlaceStatus.NOT_UNDERSTOOD:
+            pass
         case _:
-            return FolderInitKind.REFUSED
+            return FolderInitKind.CONFLICT
+    if not (fills or is_filled or has_files or hides_names):
+        return FolderInitKind.EMPTY
+    elif is_named:
+        return FolderInitKind.NOT_MARKED
+    elif look.found.status is PlaceStatus.LOST_ID:
+        return FolderInitKind.LOST_ID
+    elif look.found.status is PlaceStatus.NOT_UNDERSTOOD:
+        return FolderInitKind.NOT_UNDERSTOOD
+    elif hides_names:
+        return FolderInitKind.HIDES_NAMES
+    elif fills and has_files and not existing_files:
+        return FolderInitKind.HAS_FILES
+    else:
+        return FolderInitKind.NOT_MARKED
 
 
-def _marked_kind(answer: ServiceAnswer) -> FolderInitKind:
-    """Return what became of a folder, from what a check says once it was marked."""
-    match answer.state:
-        case ServiceState.READY:
-            return FolderInitKind.MARKED
-        case ServiceState.NO_ANSWER:
-            return FolderInitKind.NO_ANSWER
-        case _:
-            return FolderInitKind.REFUSED
+def _unanswered_kind(state: ServiceState) -> FolderInitKind:
+    """Return what to say of a folder whose sentinel was not looked at."""
+    return (
+        FolderInitKind.NO_ANSWER
+        if state is ServiceState.NO_ANSWER
+        else FolderInitKind.REFUSED
+    )

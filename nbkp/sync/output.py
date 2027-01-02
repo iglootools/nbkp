@@ -126,10 +126,8 @@ _FAILED_OUTPUT_LINES = 5
 
 
 def _skip_reason(r: SyncResult) -> str:
-    # Of some errors, the service only said a name: that of another sync, or an id.
-    if SyncErrorKind.SERVICE_FOLDER_NOT_MARKED in r.preflight_errors:
-        introduction = "it is the folder of "
-    elif SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED in r.preflight_errors:
+    # Of that error, the service only said an id.
+    if SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED in r.preflight_errors:
         introduction = "its id is "
     else:
         introduction = ""
@@ -362,11 +360,6 @@ def sync_warning_message(warning: SyncWarning) -> str:
             return (
                 "Not previewed: a dry run shows the command without running it, unless"
                 " the sync has dry-run-args"
-            )
-        case SyncWarningKind.FOLDER_NOT_MARKED:
-            return (
-                "A run without --dry-run would skip this sync: its folder on the"
-                " service is not marked for it. `nbkp init` says why"
             )
         case SyncWarningKind.FOLDER_OVERLAP:
             example = (

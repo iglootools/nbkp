@@ -5,7 +5,6 @@ docs/internals.md, "Sharing a Folder on a Service".
 """
 
 import re
-from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum, auto
 
@@ -32,8 +31,6 @@ class SharingKind(StrEnum):
     """No file can pass the filters of both: neither touches what the other wrote."""
     OVERLAPPING = auto()
     """Both would write, or delete, the file in the detail."""
-    NOT_IN_CONFIG = auto()
-    """The other one is no rclone export of this config: its filters are unknown."""
     UNREADABLE = auto()
     """nbkp does not know all that the rule or the option in the detail does."""
     TOO_COMPLEX = auto()
@@ -50,20 +47,18 @@ class Sharing:
     accents are encoded, when only such a file passes both filters."""
 
 
-def compare_syncs(sync: RcloneSyncConfig, other: SyncSlug, config: Config) -> Sharing:
-    """Return whether *sync* and *other* leave each other's files alone in a folder."""
-    other_sync = config.syncs.get(other)
-    if not isinstance(other_sync, RcloneSyncConfig) or not is_export(
-        other_sync,
-        config,
-    ):
-        return Sharing(SharingKind.NOT_IN_CONFIG)
-    options = (*sync.options, *other_sync.options)
+def compare_syncs(
+    sync: RcloneSyncConfig,
+    other: RcloneSyncConfig,
+    config: Config,
+) -> Sharing:
+    """Return whether the exports *sync* and *other* leave each other's files alone."""
+    options = (*sync.options, *other.options)
     changed = next((o for o in options if _CHANGES_NAMES.match(o)), None)
     if changed is not None:
         return Sharing(SharingKind.UNREADABLE, changed)
     try:
-        found = find_common_file(_rules(sync, config), _rules(other_sync, config))
+        found = find_common_file(_rules(sync, config), _rules(other, config))
     except UnreadableFiltersError as e:
         kind = SharingKind.UNREADABLE if e.rule else SharingKind.TOO_COMPLEX
         return Sharing(kind, e.rule)
@@ -80,31 +75,29 @@ def _rules(sync: RcloneSyncConfig, config: Config) -> FilterRules:
     return FilterRules(filter_rules(sync, config), ignores_case)
 
 
-def is_declared(sync: RcloneSyncConfig, other: SyncSlug, config: Config) -> bool:
+def is_declared(sync: RcloneSyncConfig, other: RcloneSyncConfig) -> bool:
     """Return whether the user guarantees that *sync* and *other* can share."""
-    other_sync = config.syncs.get(other)
-    return other in sync.unsafe_share_folder_with or (
-        isinstance(other_sync, RcloneSyncConfig)
-        and sync.slug in other_sync.unsafe_share_folder_with
+    return (
+        other.slug in sync.unsafe_share_folder_with
+        or sync.slug in other.unsafe_share_folder_with
     )
 
 
-def can_share(sync: RcloneSyncConfig, other: SyncSlug, config: Config) -> bool:
+def can_share(sync: RcloneSyncConfig, other: RcloneSyncConfig, config: Config) -> bool:
     """Return whether *sync* and *other* may both write to one folder."""
     return (
-        is_declared(sync, other, config)
+        is_declared(sync, other)
         or compare_syncs(sync, other, config).kind is SharingKind.SEPARATE
     )
 
 
-def unsafe_owner(
-    sync: RcloneSyncConfig,
-    owners: Iterable[SyncSlug],
-    config: Config,
-) -> SyncSlug | None:
-    """Return the first of *owners*, if any, that *sync* may not share a folder with."""
-    others = (owner for owner in owners if owner != sync.slug)
-    return next((o for o in others if not can_share(sync, o, config)), None)
+def exports_of(config: Config) -> tuple[RcloneSyncConfig, ...]:
+    """Return the syncs that write to a cloud folder, also those that are disabled."""
+    return tuple(
+        sync
+        for sync in config.syncs.values()
+        if isinstance(sync, RcloneSyncConfig) and is_export(sync, config)
+    )
 
 
 def declared_overlaps(
@@ -113,9 +106,9 @@ def declared_overlaps(
 ) -> tuple[tuple[SyncSlug, Sharing], ...]:
     """Return the syncs that *sync* shares with though both would write some file."""
     compared = (
-        (slug, compare_syncs(sync, slug, config))
-        for slug in config.syncs
-        if slug != sync.slug and is_declared(sync, slug, config)
+        (other.slug, compare_syncs(sync, other, config))
+        for other in exports_of(config)
+        if other.slug != sync.slug and is_declared(sync, other)
     )
     return tuple(
         (slug, sharing)

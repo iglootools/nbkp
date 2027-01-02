@@ -54,9 +54,9 @@ def _config(source: str = "photos", *, enabled: bool = True) -> Config:
 _LOCK = (
     Lock()
     .with_volume(_USB, _D)
-    .with_endpoint(_PHOTOS, _A)
-    .with_endpoint(_MUSIC, _B)
-    .with_endpoint(_COPY, _C)
+    .with_end(_PHOTOS, _A)
+    .with_end(_MUSIC, _B)
+    .with_end(_COPY, _C)
 )
 
 
@@ -150,10 +150,10 @@ def test_a_disabled_sync_is_still_in_the_config(config: Config) -> None:
 def test_what_left_the_config_is_pruned_and_the_sources_stay() -> None:
     old, gone = VolumeSlug("old"), SyncEndpointSlug("gone")
     lock = _LOCK.with_sources(_COPY, [_A])
-    left = leftovers(_config(), lock.with_volume(old, _B).with_endpoint(gone, _B))
+    left = leftovers(_config(), lock.with_volume(old, _B).with_end(gone, _B))
 
     assert (left.volumes, left.endpoints, dict(left.sources)) == ((old,), (gone,), {})
-    assert prune(lock.with_volume(old, _B).with_endpoint(gone, _B), left) == lock
+    assert prune(lock.with_volume(old, _B).with_end(gone, _B), left) == lock
 
 
 def test_a_source_that_left_is_pruned_when_others_still_go_there() -> None:
@@ -175,7 +175,7 @@ def test_pruning_never_makes_way_for_another_source() -> None:
 
 
 def test_a_reset_says_what_it_forgets() -> None:
-    after = _LOCK.without([_USB], []).with_endpoint(_PHOTOS, _D)
+    after = _LOCK.without([_USB], []).with_end(_PHOTOS, _D)
 
     lost = forgotten(_LOCK, after)
 
