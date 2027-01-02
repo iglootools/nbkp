@@ -6,9 +6,9 @@
 # uv from its GitHub release, by checksum, as in
 # tests/_runtime/shared/local_volumes_container/Dockerfile, which says why.
 FROM scratch AS uv-amd64
-ADD --checksum=sha256:0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab https://github.com/astral-sh/uv/releases/download/0.13.15/uv-x86_64-unknown-linux-gnu.tar.gz /uv.tar.gz
+ADD --checksum=sha256:5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9 https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-unknown-linux-gnu.tar.gz /uv.tar.gz
 FROM scratch AS uv-arm64
-ADD --checksum=sha256:9c7ffc5ef480251577f6388ef1c09b5d717a61df5b23bdbd03ebf63ee9102767 https://github.com/astral-sh/uv/releases/download/0.13.15/uv-aarch64-unknown-linux-gnu.tar.gz /uv.tar.gz
+ADD --checksum=sha256:8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef https://github.com/astral-sh/uv/releases/download/0.14.0/uv-aarch64-unknown-linux-gnu.tar.gz /uv.tar.gz
 FROM uv-${TARGETARCH} AS uv
 
 # The image of nbkp/remote/testkit/dockerbuild, which docker-bake.hcl builds first.
