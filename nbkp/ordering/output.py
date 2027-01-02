@@ -32,10 +32,10 @@ from nbkp.config import (
 from nbkp.config.output import format_retention
 from nbkp.ordering.browser import ExportError, ExportProblem
 from nbkp.ordering.graph import (
-    build_adjacency,
     destination_node,
     sort_syncs,
     source_node,
+    upstream_of,
 )
 from nbkp.policy import Severity
 from nbkp.theme import severity_icon
@@ -53,7 +53,7 @@ def _endpoint_annotation(ep: SyncEndpoint) -> str:
 
 @dataclass(frozen=True)
 class _Branch:
-    """A sync, and the branches out of its destination endpoint."""
+    """A sync, and those that read what it writes."""
 
     sync: SyncConfig
     branches: tuple[_Branch, ...]
@@ -61,32 +61,33 @@ class _Branch:
 
 def _sync_forest(config: Config) -> list[tuple[str, tuple[_Branch, ...]]]:
     """
-    Return each root, sorted, with the branches out of it.
+    Return each root, sorted, with the syncs that start from it.
 
-    Config validation rejects self-syncs and dependency cycles, and shared destinations
-    but for a repository, whose branches are then only below the first sync that writes
-    it. So the endpoints form a forest: each one is left once, from a single root. A
-    service ends its branch, and starts a tree of its own where a sync reads it.
+    Config validation rejects self-syncs and dependency cycles, and each sync is drawn
+    after one other at most. So they form a forest, and each one is in it once.
     """
-    children, roots = build_adjacency(config)
-    first_writers = {
-        config.destination_slug(sync): sync.slug
-        for sync in reversed(config.syncs.values())
-    }
+    upstream = upstream_of(config)
+    syncs = config.syncs.values()
 
-    def branches(node: str) -> tuple[_Branch, ...]:
+    def branches(slug: SyncSlug) -> tuple[_Branch, ...]:
         return tuple(
-            _Branch(
-                sync,
-                branches(slug)
-                if (slug := config.destination_slug(sync)) is not None
-                and first_writers[slug] == sync.slug
-                else (),
-            )
-            for sync in children.get(node, [])
+            _Branch(sync, branches(sync.slug))
+            for sync in syncs
+            if upstream.get(sync.slug) == slug
         )
 
-    return [(root, branches(root)) for root in sorted(roots)]
+    first = [sync for sync in syncs if sync.slug not in upstream]
+    return [
+        (
+            root,
+            tuple(
+                _Branch(sync, branches(sync.slug))
+                for sync in first
+                if source_node(sync) == root
+            ),
+        )
+        for root in sorted({source_node(sync) for sync in first})
+    ]
 
 
 def _depth_first(branches: tuple[_Branch, ...]) -> list[SyncConfig]:

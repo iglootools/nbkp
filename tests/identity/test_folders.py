@@ -9,6 +9,7 @@ from typer.testing import Result
 
 from nbkp.cli import app
 from nbkp.config import (
+    CloudFolder,
     Config,
     CredentialProvider,
     LocalVolume,
@@ -22,7 +23,7 @@ from nbkp.config.testkit import write_config
 from nbkp.identity.cloud import FolderLook
 from nbkp.identity.folders import FolderInitKind, folder_init_kind
 from nbkp.identity.places import FoundPlace, PlaceStatus
-from nbkp.lockfile import CloudFolder, Lock, write_lock_file
+from nbkp.lockfile import Lock, write_lock_file
 from tests.fakes import fake_runtime
 from tests.fixtures.cli import runner
 from tests.identity.fake_cloud import FakeCloud

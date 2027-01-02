@@ -2,10 +2,10 @@
 
 from collections.abc import Sequence
 
+from nbkp.config import CloudFolder
 from nbkp.identity.cloud import FolderLook
 from nbkp.identity.output.cloud import folder_conflict, folder_conflicts
 from nbkp.identity.services import AddressLook, RepositoryLook, ServiceLook
-from nbkp.lockfile import CloudFolder
 
 
 def service_conflict(look: ServiceLook) -> str:

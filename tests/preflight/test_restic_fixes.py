@@ -11,6 +11,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    Repository,
     ResticService,
     ResticSyncConfig,
     ServiceSlug,
@@ -22,7 +23,7 @@ from nbkp.identity.findings import IdentityFindings
 from nbkp.identity.lock_update import LockUpdate
 from nbkp.identity.places import FoundPlace, PlaceStatus
 from nbkp.identity.services import RepositoryLook
-from nbkp.lockfile import Lock, Repository
+from nbkp.lockfile import Lock
 from nbkp.preflight.output import TroubleshootContext
 from nbkp.preflight.output.remediation.sync import format_sync_error_fix
 from nbkp.preflight.status.sync import SyncErrorKind

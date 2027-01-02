@@ -9,13 +9,13 @@ from nbkp.config import (
     REPOSITORY_DIR,
     CredentialId,
     CredentialProvider,
+    Repository,
     ResticService,
     ResticSyncConfig,
     ServiceSlug,
     Volume,
     passphrase_env_var,
 )
-from nbkp.lockfile import Repository
 from nbkp.remote.endpoints import ResolvedEndpoints
 from tests.fakes import FakeCommandRunner, completed
 from tests.identity.places import PlacesSetup, run_with

@@ -136,8 +136,7 @@ def test_many_syncs_can_write_to_a_service() -> None:
     )
 
 
-def test_what_goes_through_a_service_orders_nothing() -> None:
-    """The syncs have folders of their own there, and may even swap their files."""
+def test_other_folders_of_a_service_order_nothing() -> None:
     config = Config.model_validate(
         _raw(copy=_COPY, up=_UPLOAD, down={**_DOWNLOAD, "destination": "docs"}),
     )
@@ -146,6 +145,47 @@ def test_what_goes_through_a_service_orders_nothing() -> None:
         "up": {"copy"},
         "down": set(),
     }
+
+
+@pytest.mark.parametrize(
+    ("written", "read", "is_after"),
+    [
+        ("a", "a", True),
+        ("a", "a/", True),
+        ("a", "a/b", True),
+        ("a/b", "a", True),
+        ("a/b", "", True),
+        ("a", "ab", False),
+        # From the home folder of the service, or not.
+        ("a", "/a", False),
+        ("a", "/", False),
+    ],
+)
+@pytest.mark.parametrize("remote", ["b2", "other"])
+def test_a_sync_runs_after_those_that_write_the_cloud_folder_it_reads(
+    written: str,
+    read: str,
+    remote: str,
+    *,
+    is_after: bool,
+) -> None:
+    down = {**_DOWNLOAD, "source": "cloud-again", "path": read}
+    raw = _raw(down=down, up={**_UPLOAD, "path": written})
+    # Another name for the same service, or another service.
+    raw["services"]["cloud-again"] = {"type": "rclone", "remote": remote}
+
+    config = Config.model_validate(raw)
+
+    expected = {"up"} if is_after and remote == "b2" else set()
+    assert config.sync_predecessors(config.syncs) == {"up": set(), "down": expected}
+
+
+@pytest.mark.parametrize("read", ["a", "a/b"])
+def test_a_loop_through_a_cloud_folder_is_refused(read: str) -> None:
+    """Each sync would overwrite what the other one copied."""
+    down = {**_DOWNLOAD, "destination": "copy", "path": read}
+    [(kind, _)] = _problems(_raw(up=_UPLOAD, down=down))
+    assert kind == _K.CYCLIC_DEPENDENCY
 
 
 def test_orphans_are_of_their_own_kind() -> None:

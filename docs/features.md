@@ -67,7 +67,8 @@ What one sync writes, another can read. So a set of syncs forms a graph, such as
 GitHub → drive → NAS and laptop → drive → cloud, whichever tool makes each copy.
 
 - **Sync dependencies**: when one sync's destination endpoint is another's
-  source endpoint, syncs are automatically ordered topologically
+  source endpoint, syncs are automatically ordered topologically. An endpoint is
+  a folder of a volume, or a folder on a cloud service
 - **Failure propagation**: a failed sync cancels all downstream dependents;
   independent syncs continue normally
 - **One tool missing does not stop the rest**: it blocks only the syncs that

@@ -5,15 +5,19 @@ from uuid import UUID
 
 import pytest
 
-from nbkp.config import ServiceSlug, SyncEndpointSlug, VolumeSlug
-from nbkp.lockfile import (
+from nbkp.config import (
     CloudFolder,
+    PlaceSlug,
+    Repository,
+    ServiceSlug,
+    SyncEndpointSlug,
+    VolumeSlug,
+)
+from nbkp.lockfile import (
     Lock,
     LockedPlace,
     LockFileError,
     LockFileErrorKind,
-    PlaceSlug,
-    Repository,
     read_lock_file,
     write_lock_file,
 )

@@ -7,10 +7,9 @@ from uuid import uuid4
 
 from nbkp.config import Config, RcloneSyncConfig, SyncSlug
 from nbkp.credentials import CredentialError, CredentialFn
-from nbkp.identity.cloud import FolderLook, folder_of, tell_folder
+from nbkp.identity.cloud import FolderLook, tell_folder
 from nbkp.identity.places import PlaceStatus, identify
 from nbkp.identity.scope import Scope
-from nbkp.identity.services import destination_end
 from nbkp.lockfile import Lock
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
@@ -176,8 +175,8 @@ def _init(
 
 def _is_filled(sync: RcloneSyncConfig, config: Config) -> bool:
     """Return whether another sync copies to the folder that *sync* copies from."""
-    folder = folder_of(sync, config)
-    return any(destination_end(s, config) == folder for s in config.syncs.values())
+    folder = config.cloud_folder(sync)
+    return any(config.destination_end(s) == folder for s in config.syncs.values())
 
 
 def _mark(
@@ -189,7 +188,7 @@ def _mark(
 ) -> FolderInit:
     """Give the folder of *sync* an id, the one of its other sentinel if it has it."""
     config = setup.config
-    own = folder_of(sync, config)
+    own = config.cloud_folder(sync)
     here = [look.found.found_id for look in before if look.folder == own]
     other = identify([check.other_sentinel or ""], None, ()).found_id
     known = [i for i in (other, *here) if i is not None]

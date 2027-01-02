@@ -6,16 +6,27 @@ committed with the config.
 """
 
 from collections.abc import Collection, Mapping
-from dataclasses import dataclass
 from enum import StrEnum, auto
 from pathlib import Path
-from typing import Annotated, Literal, Self, override
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
-from nbkp.config import ServiceSlug, SyncEndpointSlug, VolumeSlug
+from nbkp.config import (
+    CloudFolder,
+    Commands,
+    EndSlug,
+    GitServer,
+    OnService,
+    PlaceSlug,
+    Repository,
+    ServiceSlug,
+    ServiceSource,
+    SyncEndpointSlug,
+    VolumeSlug,
+)
 from nbkp.kebab import kebab
 
 LOCK_FILE = "nbkp.lock"
@@ -26,75 +37,6 @@ _HEADER = """\
 # copy of. nbkp writes this file: do not edit it. Keep it with the config.
 """
 
-
-@dataclass(frozen=True, order=True)
-class CloudFolder:
-    """A folder on a cloud service, which has no name of its own in the config."""
-
-    service: ServiceSlug
-    path: str
-
-    @override
-    def __str__(self) -> str:
-        """Return how messages call it, which no slug can be mistaken for."""
-        return f"{self.service}:{self.path}"
-
-
-@dataclass(frozen=True, order=True)
-class Repository:
-    """An encrypted repository, which has the name of its service."""
-
-    service: ServiceSlug
-
-    @override
-    def __str__(self) -> str:
-        """Return how messages call it."""
-        return self.service
-
-
-@dataclass(frozen=True, order=True)
-class ServiceSource:
-    """All that a service has, known by its address, such as a database server."""
-
-    service: ServiceSlug
-
-    @override
-    def __str__(self) -> str:
-        """Return how messages call it."""
-        return self.service
-
-
-@dataclass(frozen=True, order=True)
-class GitServer:
-    """A git server that a sync has the URLs of, and that has no name in the config."""
-
-    host: str
-
-    @override
-    def __str__(self) -> str:
-        """Return how messages call it."""
-        return f"the git server {self.host}"
-
-
-@dataclass(frozen=True)
-class Commands:
-    """
-    Whatever the commands of the user fetch, as one source.
-
-    nbkp cannot tell what that is. It can tell that it is none of the others.
-    """
-
-    @override
-    def __str__(self) -> str:
-        """Return how messages call it."""
-        return "what a command fetches"
-
-
-type PlaceSlug = SyncEndpointSlug | CloudFolder | ServiceSource | GitServer | Commands
-"""What has an id that nbkp made, and a sync can copy from or to."""
-
-type EndSlug = PlaceSlug | Repository
-"""What a sync can copy from, or to."""
 
 type RepositoryId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 """What restic made up for a repository, and stored in it."""
@@ -124,9 +66,6 @@ class LockedRepository(LockedPlace):
 
     repository_id: RepositoryId = Field(alias="repository-id")
     """What tells it from another one: nbkp can write nothing of its own there."""
-
-
-type OnService = CloudFolder | Repository | ServiceSource
 
 
 class Lock(BaseModel):

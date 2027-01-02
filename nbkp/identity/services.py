@@ -5,30 +5,20 @@ from dataclasses import dataclass
 
 from nbkp.config import (
     BaseSyncConfig,
-    CommandSyncConfig,
+    CloudFolder,
     Config,
-    GitSyncConfig,
     RcloneService,
     RcloneSyncConfig,
+    Repository,
     RepositoryService,
     RepositorySyncConfig,
     ServiceSlug,
+    ServiceSource,
     SyncSlug,
 )
-from nbkp.identity.cloud import FolderLook, folder_of, tell_folder, tell_together
+from nbkp.identity.cloud import FolderLook, tell_folder, tell_together
 from nbkp.identity.places import FoundPlace, PlaceStatus, compare_id
-from nbkp.lockfile import (
-    CloudFolder,
-    Commands,
-    EndSlug,
-    GitServer,
-    Lock,
-    OnService,
-    PlaceSlug,
-    Repository,
-    RepositoryId,
-    ServiceSource,
-)
+from nbkp.lockfile import Lock, RepositoryId
 from nbkp.syncengine.rclone.engine import remote_path
 from nbkp.syncengine.service import ServiceAnswer, ServiceState
 
@@ -73,52 +63,6 @@ class AddressLook:
 type ServiceLook = FolderLook | RepositoryLook | AddressLook
 
 
-def repository_of(sync: RepositorySyncConfig, config: Config) -> Repository:
-    """Return the repository that *sync* backs up to."""
-    return Repository(config.service_of(sync, RepositoryService).slug)
-
-
-def source_ends(sync: BaseSyncConfig, config: Config) -> tuple[PlaceSlug, ...]:
-    """Return what *sync* copies from: most often one thing."""
-    slug, on_service = config.source_slug(sync), service_end(sync, config)
-    match sync:
-        case _ if slug is not None:
-            return (slug,)
-        case GitSyncConfig():
-            # The same server over https and ssh.
-            return tuple(GitServer(h) for h in dict.fromkeys(u.host for u in sync.urls))
-        case CommandSyncConfig():
-            return (Commands(),)
-        case _ if on_service is not None and not isinstance(on_service, Repository):
-            return (on_service,)
-        case _:
-            return ()
-
-
-def destination_end(sync: BaseSyncConfig, config: Config) -> EndSlug | None:
-    """
-    Return what has the sources of *sync*, if it is something that can have an id.
-
-    For a repository on a volume, it is the sync endpoint.
-    """
-    slug = config.destination_slug(sync)
-    return slug if slug is not None else service_end(sync, config)
-
-
-def service_end(sync: BaseSyncConfig, config: Config) -> OnService | None:
-    """Return what *sync* uses on a service, if it uses one."""
-    service = config.service_slug(sync)
-    match sync:
-        case RcloneSyncConfig():
-            return folder_of(sync, config)
-        case RepositorySyncConfig():
-            return repository_of(sync, config)
-        case _ if service is not None:
-            return ServiceSource(service)
-        case _:
-            return None
-
-
 def address_of(sync: BaseSyncConfig, config: Config) -> str | None:
     """Return the address of what *sync* copies from, if nothing else tells it."""
     slug = config.service_slug(sync)
@@ -137,7 +81,7 @@ def _tell_address(
     config: Config,
     lock: Lock,
 ) -> AddressLook | None:
-    end = service_end(sync, config)
+    end = config.service_end(sync)
     if end is None or isinstance(end, Repository):
         return None
     locked = lock.end(end)
@@ -177,12 +121,13 @@ def tell_service(
             folders = [look for look in before if isinstance(look, FolderLook)]
             return tell_folder(sync, [answer.sentinel], folders, config, lock)
         case RepositorySyncConfig() if answer.repository_id is not None:
-            repository = repository_of(sync, config)
+            service = config.service_of(sync, RepositoryService)
+            repository = Repository(service.slug)
             locked = lock.repositories.get(repository)
             return RepositoryLook(
                 sync.slug,
                 repository,
-                config.repository_address(config.service_of(sync, RepositoryService)),
+                config.repository_address(service),
                 compare_id(
                     answer.repository_id,
                     locked.repository_id if locked is not None else None,

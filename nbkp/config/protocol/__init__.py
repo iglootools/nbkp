@@ -9,6 +9,16 @@ from nbkp.config.protocol.config import (
 )
 from nbkp.config.protocol.credentials import CredentialId
 from nbkp.config.protocol.database import DatabaseSyncConfig
+from nbkp.config.protocol.ends import (
+    CloudFolder,
+    Commands,
+    EndSlug,
+    GitServer,
+    OnService,
+    PlaceSlug,
+    Repository,
+    ServiceSource,
+)
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, ReferenceKind
 from nbkp.config.protocol.forge import ForgeSyncConfig
 from nbkp.config.protocol.git import GitSyncConfig
@@ -137,7 +147,9 @@ __all__ = [
     "BaseMountConfig",
     "BaseSyncConfig",
     "CalendarDuration",
+    "CloudFolder",
     "CommandSyncConfig",
+    "Commands",
     "Config",
     "ConfigModel",
     "ConfigValidationErrorKind",
@@ -149,11 +161,13 @@ __all__ = [
     "DiskImageMountConfig",
     "DriveConfig",
     "EncryptionConfig",
+    "EndSlug",
     "ForgeKind",
     "ForgeService",
     "ForgeSyncConfig",
     "ForgejoService",
     "FscryptMountConfig",
+    "GitServer",
     "GitSyncConfig",
     "GithubService",
     "GitlabService",
@@ -171,11 +185,14 @@ __all__ = [
     "MountEngineName",
     "NewImageConfig",
     "NewVolumeConfig",
+    "OnService",
     "PeriodCount",
+    "PlaceSlug",
     "RcloneService",
     "RcloneSyncConfig",
     "ReferenceKind",
     "RemoteVolume",
+    "Repository",
     "RepositoryService",
     "RepositorySyncConfig",
     "ResticRetentionConfig",
@@ -188,6 +205,7 @@ __all__ = [
     "SecretFallback",
     "Service",
     "ServiceSlug",
+    "ServiceSource",
     "ServiceSyncConfig",
     "SnapshotEngine",
     "SnapshotMode",

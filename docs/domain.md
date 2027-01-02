@@ -245,19 +245,31 @@ way, runtime selection cannot send each side down a different one.
 
 ## The Backup Graph
 
-Syncs connect sync endpoints into a directed graph. When the destination
-endpoint of sync A is the source endpoint of sync B, B depends on A: A is
-**upstream**, B is **downstream**. This is how **chained** backups are expressed
-— e.g. laptop → server drive (A), then server drive → second server drive (B). A
-drive that receives data and then fans it out to others is called a **relay** in
-the [tutorial](tutorials/raspberry-pi-hub.md#the-topology-were-building).
+Syncs connect endpoints into a directed graph. An endpoint is what a sync reads
+from or writes to, on a volume or on a service. When the destination endpoint of
+sync A is the source endpoint of sync B, B depends on A: A is **upstream**, B is
+**downstream**. This is how **chained** backups are expressed — e.g. laptop →
+server drive (A), then server drive → second server drive (B). A drive that
+receives data and then fans it out to others is called a **relay** in the
+[tutorial](tutorials/raspberry-pi-hub.md#the-topology-were-building).
 
 The syncs of one graph can use different engines: GitHub → drive with git, then
 drive → server with rsync and drive → cloud with rclone.
 
-Dependencies are derived from the shared endpoint slug; they are never declared.
-A service makes none: a sync that reads from one does not wait for a sync that
-writes to it. Two rules follow:
+Dependencies are derived from the shared endpoint; they are never declared:
+
+- **On a volume,** it is the same entry of `sync-endpoints`.
+- **On a cloud service,** it is the same folder: the same `path` of the same
+  remote. A folder inside the other one counts too, as what one sync writes is
+  then part of what the other reads. Other folders of the service make no
+  dependency.
+- **Databases, git servers and forges** are only read, and encrypted
+  repositories on a service only written, so they make none.
+
+Syncs that depend on each other in a loop are an error of the config, as each
+would overwrite what the other one copied.
+
+Two rules follow:
 
 - **Execution order** — syncs run in topological order, so an upstream sync
   always finishes before its downstream syncs start.

@@ -19,12 +19,22 @@ from pydantic import Field, field_validator, model_validator
 from nbkp.config.protocol.base import ConfigModel, is_raw_mapping
 from nbkp.config.protocol.credentials import CredentialId
 from nbkp.config.protocol.database import DatabaseSyncConfig
+from nbkp.config.protocol.ends import (
+    CloudFolder,
+    Commands,
+    EndSlug,
+    GitServer,
+    OnService,
+    Repository,
+    ServiceSource,
+)
 from nbkp.config.protocol.errors import (
     ConfigValidationErrorKind,
     ReferenceKind,
     config_error,
 )
 from nbkp.config.protocol.forge import ForgeSyncConfig
+from nbkp.config.protocol.git import GitSyncConfig
 from nbkp.config.protocol.image_holders import (
     holders,
     possible_holders,
@@ -272,6 +282,15 @@ def _is_nested(path_a: str, path_b: str) -> bool:
     return norm_a.startswith(norm_b) or norm_b.startswith(norm_a)
 
 
+def _is_same_remote(one: BaseService, other: BaseService) -> bool:
+    """Return whether two cloud services are one, under two names or not."""
+    match one, other:
+        case RcloneService(), RcloneService():
+            return (one.remote, one.config_file) == (other.remote, other.config_file)
+        case _:
+            return False
+
+
 def _location_error(
     slug_a: SyncEndpointSlug,
     ep_a: SyncEndpoint,
@@ -403,6 +422,49 @@ class Config(ConfigModel):
             None,
         )
 
+    def source_ends(self, sync: BaseSyncConfig) -> tuple[EndSlug, ...]:
+        """Return what *sync* copies from: most often one thing."""
+        slug, on_service = self.source_slug(sync), self.service_end(sync)
+        match sync:
+            case _ if slug is not None:
+                return (slug,)
+            case GitSyncConfig():
+                # The same server over https and ssh.
+                hosts = dict.fromkeys(url.host for url in sync.urls)
+                return tuple(GitServer(host) for host in hosts)
+            case CommandSyncConfig():
+                return (Commands(),)
+            case _:
+                return (on_service,) if on_service is not None else ()
+
+    def destination_end(self, sync: BaseSyncConfig) -> EndSlug | None:
+        """
+        Return what *sync* copies to, if the config says it.
+
+        For a repository on a volume, it is the sync endpoint.
+        """
+        slug = self.destination_slug(sync)
+        return slug if slug is not None else self.service_end(sync)
+
+    def service_end(self, sync: BaseSyncConfig) -> OnService | None:
+        """Return what *sync* uses on a service, if it uses one."""
+        slug = self.service_slug(sync)
+        match sync:
+            case _ if slug is None:
+                return None
+            case RcloneSyncConfig():
+                return self.cloud_folder(sync)
+            case RepositorySyncConfig():
+                return Repository(slug)
+            case _:
+                return ServiceSource(slug)
+
+    def cloud_folder(self, sync: RcloneSyncConfig) -> CloudFolder:
+        """Return the cloud folder that *sync* writes to, or reads from."""
+        # Not without a leading slash, which leads elsewhere on a service such as SFTP.
+        path = posixpath.normpath(sync.path) if sync.path else ""
+        return CloudFolder(self.service_of(sync, RcloneService).slug, path)
+
     @overload
     def source_endpoint(self, sync: RsyncSyncConfig) -> SyncEndpoint: ...
     @overload
@@ -529,20 +591,30 @@ class Config(ConfigModel):
         """
         Return the direct upstream syncs of each of *syncs*.
 
-        A sync B depends on sync A when A writes the sync endpoint that B reads. A
-        service orders nothing: what one sync reads from it is rarely what another
-        wrote, as each has a path or databases of its own.
+        A sync B depends on sync A when A writes the endpoint that B reads, on a volume
+        or on a service.
         """
+        written = {slug: self.destination_end(sync) for slug, sync in syncs.items()}
         return {
             slug: {
                 writer
-                for writer, upstream in syncs.items()
-                if (written := self.destination_slug(upstream)) is not None
-                and written == self.source_slug(sync)
+                for writer, end in written.items()
+                if end is not None
                 and writer != slug
+                and any(self._is_read_as(end, read) for read in self.source_ends(sync))
             }
             for slug, sync in syncs.items()
         }
+
+    def _is_read_as(self, written: EndSlug, read: EndSlug) -> bool:
+        """Return whether a sync that reads *read* gets what is *written*."""
+        match written, read:
+            case CloudFolder(), CloudFolder():
+                # Nothing keeps one from being in the other, as it does on a volume.
+                services = self.services[written.service], self.services[read.service]
+                return _is_same_remote(*services) and written.overlaps(read)
+            case _:
+                return written == read
 
     def in_place_snapshots(self) -> list[InPlaceSnapshots]:
         """Return the in-place snapshots that the config asks for."""
@@ -1113,8 +1185,7 @@ class Config(ConfigModel):
                 paths=[f"{service_a.remote}:{sync.path}" for sync in (sync_a, sync_b)],
             )
             for (sync_a, service_a), (sync_b, service_b) in combinations(exports, 2)
-            if service_a.remote == service_b.remote
-            and service_a.config_file == service_b.config_file
+            if _is_same_remote(service_a, service_b)
             and sync_a.path_segments != sync_b.path_segments
             and _is_nested(
                 "/".join(sync_a.path_segments),

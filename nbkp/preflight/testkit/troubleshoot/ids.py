@@ -3,6 +3,7 @@
 from uuid import UUID
 
 from nbkp.config import (
+    CloudFolder,
     Config,
     LocalVolume,
     RcloneService,
@@ -18,7 +19,6 @@ from nbkp.identity.cloud import FolderLook
 from nbkp.identity.lock_update import PlaceConflict, SourceConflict
 from nbkp.identity.look import PlaceLook
 from nbkp.identity.places import FoundPlace, PlaceStatus
-from nbkp.lockfile import CloudFolder
 from nbkp.preflight import (
     DestinationEndpointDiagnostics,
     DestinationEndpointErrorKind,
