@@ -130,6 +130,12 @@ class LoadedConfig:
     config: Config
     files: tuple[ConfigFile, ...]
 
+    @property
+    def directory(self) -> Path:
+        """Return the directory that has all of them."""
+        # disks.yaml is always there, and read first.
+        return self.files[0].path.parent
+
     @cached_property
     def volume_paths(self) -> Mapping[VolumeSlug, Path]:
         """Return the file that defines each volume."""

@@ -123,13 +123,21 @@ laptop-photos
 
 ### 4. Prepare the folders
 
-nbkp only writes where a small marker file says that it may, so that a drive
-that is not plugged in is never taken for an empty one. Plug the USB drive in,
-then create them:
+nbkp gives each drive and folder an id, in a small marker file, to tell it from
+any other drive, and from the empty folder of a drive that is not plugged in.
+Plug the USB drive in, then see what nbkp finds:
 
 ```bash
-nbkp syncs init --allow-system-disk laptop           # shows what is missing
-nbkp syncs init --allow-system-disk laptop --apply   # creates it
+nbkp init
+```
+
+This config only has the paths of the volumes, so nbkp cannot tell which drives
+they are on. Check that each one is the right one, and name it:
+
+```bash
+nbkp init --volume laptop --allow-system-disk laptop
+nbkp init --volume usb-drive --volume nas-backups
+nbkp lock    # records the ids beside the config, in nbkp.lock
 ```
 
 ```text
@@ -150,6 +158,10 @@ computer's own disk. If nbkp says that another volume is on the disk of the
 system, check first that its drive is mounted. When that is where the backups
 belong, such as on a server with one disk, name it with another
 `--allow-system-disk`.
+
+If a folder of the backups has files already, nbkp leaves it out, as the next
+run may delete them. When it is the right one, add `--sync` and the name of its
+sync.
 
 ### 5. Preview, then run
 

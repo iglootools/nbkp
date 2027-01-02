@@ -366,7 +366,7 @@ def sync_warning_message(warning: SyncWarning) -> str:
         case SyncWarningKind.FOLDER_NOT_MARKED:
             return (
                 "A run without --dry-run would skip this sync: its folder on the"
-                " service is not marked for it. `nbkp syncs init` says why"
+                " service is not marked for it. `nbkp init` says why"
             )
         case SyncWarningKind.FOLDER_OVERLAP:
             example = (

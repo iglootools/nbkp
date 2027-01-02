@@ -1078,3 +1078,15 @@ def resolve_endpoint_path(
         msg = f"volume '{volume.slug}': mount path not resolved"
         raise ValueError(msg)
     return join_subdir(volume.path, subdir)
+
+
+def is_same_drive(volume: Volume, other: Volume) -> bool:
+    """Return whether the config has one drive under two names, as on two hosts."""
+    if volume.mount is None or other.mount is None:
+        return False
+    # Without a UUID, two mounts only look alike.
+    return (
+        volume_uuid_of(volume.mount) is not None
+        and volume_uuid_of(other.mount) is not None
+        and in_same_place(volume.mount, other.mount)
+    )

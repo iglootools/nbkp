@@ -140,9 +140,19 @@ step-2:
 
 ### 5. Prepare the folders
 
+nbkp gives each volume and folder an id, in a small marker file, to tell it from
+any other one. See what it finds:
+
 ```bash
-nbkp syncs init           # shows what is missing
-nbkp syncs init --apply   # creates it
+nbkp init
+```
+
+This config only has the paths of its volumes, so nbkp cannot tell which drives
+they are on. Check them, then name them:
+
+```bash
+nbkp init --volume src-local --volume stage-local --volume dst-local
+nbkp init --volume stage-remote-btrfs --volume stage-remote-btrfs-bare
 ```
 
 What it creates depends on the snapshots of each folder. btrfs has a `staging`
@@ -169,7 +179,15 @@ storage:stage-remote-bare
 When there is no such drive, say so for each of them:
 
 ```bash
-nbkp syncs init --apply --allow-system-disk stage-remote-bare --allow-system-disk stage-remote-hl
+nbkp init --volume stage-remote-bare --allow-system-disk stage-remote-bare
+nbkp init --volume stage-remote-hl --allow-system-disk stage-remote-hl
+```
+
+Then record the ids beside the config, in `nbkp.lock`. It also says that each
+step is a copy of the one before, and `nbkp lock` says so when that changes:
+
+```bash
+nbkp lock
 ```
 
 ### 6. Preview, then run

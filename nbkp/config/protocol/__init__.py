@@ -14,6 +14,7 @@ from nbkp.config.protocol.forge import ForgeSyncConfig
 from nbkp.config.protocol.git import GitSyncConfig
 from nbkp.config.protocol.image_holders import (
     holders,
+    is_identified,
     possible_holders,
     with_holders,
 )
@@ -111,6 +112,7 @@ from nbkp.config.protocol.volume import (
     image_of,
     is_full_uuid,
     is_partition_uuid,
+    is_same_drive,
     is_short_uuid,
     join_subdir,
     resolve_endpoint_path,
@@ -208,7 +210,9 @@ __all__ = [
     "image_location",
     "image_of",
     "is_full_uuid",
+    "is_identified",
     "is_partition_uuid",
+    "is_same_drive",
     "is_short_uuid",
     "join_subdir",
     "passphrase_env_var",

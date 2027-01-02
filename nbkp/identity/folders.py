@@ -1,10 +1,10 @@
-"""What ``syncs init`` finds in the folders on cloud services, and marking them."""
+"""What ``nbkp init`` finds in the folders on cloud services, and marking them."""
 
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum, auto
 
-from nbkp.config import Config, RcloneSyncConfig, SyncSlug, VolumeSlug
+from nbkp.config import Config, RcloneSyncConfig, SyncSlug
 from nbkp.credentials import CredentialError, CredentialFn
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
@@ -42,6 +42,16 @@ class FolderInitKind(StrEnum):
     """The service said no, or a configuration file cannot be used."""
 
 
+CAN_BE_MARKED = frozenset(
+    {
+        FolderInitKind.NOT_MARKED,
+        FolderInitKind.MARKED,
+        FolderInitKind.HAS_FILES,
+        FolderInitKind.CAN_BE_SHARED,
+    },
+)
+"""The folders that are marked now, or can be."""
+
 _DONE = frozenset(
     {
         FolderInitKind.THERE,
@@ -50,11 +60,13 @@ _DONE = frozenset(
         FolderInitKind.NO_ANSWER,
     },
 )
+_WAITING = frozenset({FolderInitKind.HAS_FILES, FolderInitKind.CAN_BE_SHARED})
+"""Those that only wait for a person to look at them."""
 
 
 @dataclass(frozen=True)
 class FolderInit:
-    """What ``syncs init`` found, or did, about the folder of one sync."""
+    """What ``nbkp init`` found, or did, about the folder of one sync."""
 
     sync_slug: SyncSlug
     folder: str
@@ -68,37 +80,32 @@ class FolderInit:
     """The other syncs that have the folder too, or would once it is marked."""
     unshareable: tuple[tuple[SyncSlug, Sharing], ...] = ()
     """Those that cannot share it with this one, and why: they lose it once marked."""
+    hides_names: bool = False
+    """Whether it has names that rclone cannot decrypt."""
     credential_error: CredentialError | None = None
 
 
 @dataclass(frozen=True)
-class Adoption:
-    """Which folders a person says are the right ones, whatever they hold."""
+class Acknowledged:
+    """Which folders a person says are the right ones, although they have files."""
 
-    with_files: bool = False
-    """Every folder with files and no sentinel, or that can be shared."""
+    shared: bool = False
+    """Every folder that can be shared with the syncs that have it."""
+    existing_files: bool = False
+    """Every folder with files and no sentinel."""
     syncs: frozenset[SyncSlug] = frozenset()
-    """The syncs that get their folder, even from one that cannot share it."""
+    """The syncs that a person named, which can also get the folder of a sync that the
+    config does not have."""
 
 
-def folders_failed(results: Sequence[FolderInit]) -> bool:
-    """Return whether something is left that nbkp cannot do."""
-    return any(result.kind not in _DONE for result in results)
+def folders_failed(results: Sequence[FolderInit], *, can_wait: bool = False) -> bool:
+    """
+    Return whether something is left that nbkp cannot do, or not without a name.
 
-
-def syncs_to_mark(
-    config: Config,
-    volumes: Collection[VolumeSlug],
-) -> list[RcloneSyncConfig]:
-    """Return the enabled syncs that write from one of *volumes* to a cloud folder."""
-    return [
-        sync
-        for sync in config.syncs.values()
-        if isinstance(sync, RcloneSyncConfig)
-        and sync.enabled
-        and (source := config.source_endpoint(sync)) is not None
-        and source.volume in volumes
-    ]
+    With *can_wait*, not what only waits for a person to look at it.
+    """
+    done = _DONE | _WAITING if can_wait else _DONE
+    return any(result.kind not in done for result in results)
 
 
 def init_folders(
@@ -107,7 +114,7 @@ def init_folders(
     syncs: Collection[RcloneSyncConfig],
     *,
     apply: bool,
-    adoption: Adoption,
+    acknowledged: Acknowledged,
     credential_fn: CredentialFn,
     on_start: Callable[[SyncSlug], None] = lambda _: None,
     on_end: Callable[[FolderInit], None] = lambda _: None,
@@ -123,7 +130,7 @@ def init_folders(
             config,
             resolved,
             apply=apply,
-            adoption=adoption,
+            acknowledged=acknowledged,
             credential_fn=credential_fn,
             run=run,
             mega=mega,
@@ -140,7 +147,7 @@ def _init(
     resolved: ResolvedEndpoints,
     *,
     apply: bool,
-    adoption: Adoption,
+    acknowledged: Acknowledged,
     credential_fn: CredentialFn,
     run: VolumeCommandRunner,
     mega: MegaReachability,
@@ -167,8 +174,10 @@ def _init(
             check,
             has_files=bool(names),
             shares=not unshareable,
-            adopts=sync.slug in adoption.syncs,
-            adopts_files=adoption.with_files,
+            is_named=sync.slug in acknowledged.syncs,
+            is_free=not any(other in config.syncs for other, _ in unshareable),
+            shares_all=acknowledged.shared,
+            existing_files=acknowledged.existing_files,
         )
         found = FolderInit(
             sync.slug,
@@ -178,6 +187,7 @@ def _init(
             names,
             shared_with=sharing,
             unshareable=unshareable,
+            hides_names=check.hides_names,
         )
         if not (apply and kind is FolderInitKind.NOT_MARKED):
             return found
@@ -206,29 +216,32 @@ def folder_init_kind(
     *,
     has_files: bool,
     shares: bool,
-    adopts: bool,
-    adopts_files: bool,
+    is_named: bool,
+    is_free: bool,
+    shares_all: bool,
+    existing_files: bool,
 ) -> FolderInitKind:
     """
     Return what to do about a folder in which *check* found *has_files*.
 
-    *shares* says whether the sync can share it with all those that have it. *adopts*
-    says that a person gives it to the sync, and *adopts_files* that they do with every
-    folder that has files and no sentinel, or that can be shared.
+    *shares* says whether the sync can share it with all those that have it, and
+    *is_free* that those that it cannot share it with are not in the config. *is_named*
+    says that a person named the sync, *shares_all* that they accept every folder that
+    can be shared, and *existing_files* every one with files and no sentinel.
     """
     match check.answer.state, check.answer.refusal:
         case ServiceState.READY, _:
             return FolderInitKind.THERE
         case ServiceState.NO_ANSWER, _:
             return FolderInitKind.NO_ANSWER
-        case ServiceState.FOLDER_NOT_MARKED, _ if adopts:
+        case ServiceState.FOLDER_NOT_MARKED, _ if is_named and is_free:
             return FolderInitKind.NOT_MARKED
         case ServiceState.FOLDER_NOT_MARKED, RefusalKind.SENTINEL_OF_ANOTHER_SYNC:
             if not shares:
                 return FolderInitKind.OF_ANOTHER_SYNC
             return (
                 FolderInitKind.NOT_MARKED
-                if adopts_files
+                if shares_all
                 else FolderInitKind.CAN_BE_SHARED
             )
         case ServiceState.FOLDER_NOT_MARKED, RefusalKind.SENTINEL_SHARED_UNSAFELY:
@@ -237,7 +250,7 @@ def folder_init_kind(
             return FolderInitKind.UNREADABLE
         case ServiceState.FOLDER_NOT_MARKED, _ if check.hides_names:
             return FolderInitKind.HIDES_NAMES
-        case ServiceState.FOLDER_NOT_MARKED, _ if has_files and not adopts_files:
+        case ServiceState.FOLDER_NOT_MARKED, _ if has_files and not existing_files:
             return FolderInitKind.HAS_FILES
         case ServiceState.FOLDER_NOT_MARKED, _:
             return FolderInitKind.NOT_MARKED

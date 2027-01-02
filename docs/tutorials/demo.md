@@ -246,7 +246,7 @@ differ:
 - **`drive-missing`** has a `mount` section with the UUID of its disk, and no
   disk has that UUID.
 - **`drive-wrong`** only has a path. A disk is mounted there, but without the
-  empty file `.nbkp-vol`, which marks the volumes that are yours to write to. It
+  small file `.nbkp-vol`, which marks the volumes that are yours to write to. It
   is how nbkp tells your backup drive from any other disk, or from an empty
   folder where a drive should be.
 
@@ -369,8 +369,9 @@ nbkp preflight troubleshoot -c /tmp/nbkp-demo
 ```text
 Volume 'drive-wrong':
   .nbkp-vol volume sentinel not found
-    Have nbkp prepare the volume:
-      nbkp syncs init -v drive-wrong --apply -c /tmp/nbkp-demo
+    If /media/testuser/backup-drive is the right folder, and on the right drive,
+    have nbkp give it its id and create what is missing:
+      nbkp init --volume drive-wrong -c /tmp/nbkp-demo
 ```
 
 Only do that for a disk that you recognize: it makes the disk a backup drive.

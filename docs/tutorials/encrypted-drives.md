@@ -165,16 +165,23 @@ It refuses a disk that holds something, unless you name it:
 
 ### 7. Prepare the drives
 
-nbkp only writes to a drive that has a small marker file, so never to another
-one that was mounted in its place:
+nbkp gives each drive and folder an id, in a small marker file, and then tells
+it from any other one:
 
 ```bash
-nbkp syncs init --allow-system-disk laptop           # shows what is missing
-nbkp syncs init --allow-system-disk laptop --apply   # creates it
+nbkp init                                              # only shows what it finds
+nbkp init --volume laptop --allow-system-disk laptop   # the photos
+nbkp init --all                                        # the drives
+nbkp lock                                              # records the ids
 ```
 
-`--allow-system-disk laptop` confirms that the photos really are on the
-computer's own disk.
+- **The laptop is named,** as the config only has its path.
+  `--allow-system-disk laptop` confirms that the photos really are on the
+  computer's own disk.
+- **The drives are not,** as the config has their UUIDs. nbkp writes nothing to
+  a drive that is another one.
+- **`nbkp.lock` is beside the config.** Keep it with the config. A drive that
+  was not plugged in gets its id when you run the last two again.
 
 ### 8. Preview, then run
 

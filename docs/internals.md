@@ -19,6 +19,7 @@ graph, see [Architecture](./architecture.md).
   - [The Run Lock](#the-run-lock)
   - [Volume Mount Management](#volume-mount-management)
   - [Pre-flight Checks](#pre-flight-checks)
+  - [How nbkp Tells Drives and Folders Apart](#how-nbkp-tells-drives-and-folders-apart)
   - [Endpoint Filtering](#endpoint-filtering)
   - [Shell Script Generation](#shell-script-generation)
   - [Outputs](#outputs)
@@ -50,7 +51,7 @@ graph, see [Architecture](./architecture.md).
   - [Hard-link snapshot operations](#hard-link-snapshot-operations)
   - [Symlink management](#symlink-management)
   - [Mount management](#mount-management)
-  - [Preparing volumes for their syncs](#preparing-volumes-for-their-syncs)
+  - [Ids of volumes and folders](#ids-of-volumes-and-folders)
   - [The picture and the video of the backup graph](#the-picture-and-the-video-of-the-backup-graph)
   - [Scripts for drives](#scripts-for-drives)
   - [SSH transport](#ssh-transport)
@@ -638,8 +639,9 @@ destination, therefore holds an exclusive, non-blocking `flock(2)` on
 |---|---|
 | `run` (not `--dry-run`) | from before the first mount to after the last umount, always, since it writes destinations |
 | `snapshots create`, `snapshots prune` (not `--dry-run`) | the same, always, since they create or delete snapshots |
-| `syncs init --apply` | the same, always, since it creates sentinels and directories, on drives and on cloud storage |
-| `run --dry-run`, `snapshots create --dry-run`, `snapshots prune --dry-run`, `snapshots show`, `syncs init` without `--apply`, `preflight check`, `preflight troubleshoot` | from before the first mount to after the last umount, when they mount: `--mount` is on (the default) and a mount-managed volume is in scope |
+| `init --all`, `--volume` or `--sync` (not `--dry-run`) | the same, always, since it creates sentinels and directories, on drives and on cloud storage |
+| `lock` (not `--dry-run`) | the same, always, since it writes `nbkp.lock`. `lock --prune` mounts nothing, and holds it while it writes the file |
+| `run --dry-run`, `snapshots create --dry-run`, `snapshots prune --dry-run`, `snapshots show`, `init` when it only shows, `lock --dry-run`, `preflight check`, `preflight troubleshoot` | from before the first mount to after the last umount, when they mount: `--mount` is on (the default) and a mount-managed volume is in scope |
 | `disks mount`, `disks umount` | while they unlock and mount, or umount and lock; drives `disks mount` mounted stay mounted after it exits, unlocked |
 | `disks compact` (not `--dry-run`) | while it compacts, so that no other command attaches an image meanwhile |
 
@@ -1614,7 +1616,8 @@ place. The `preflight check` command runs these validations independently; the
 Checks include:
 
 - **Sentinel files** — `.nbkp-vol`, `.nbkp-src` and `.nbkp-dst` must exist at
-  the expected paths.
+  the expected paths. Only `init` and `lock` read
+  [their ids](#how-nbkp-tells-drives-and-folders-apart).
   - A missing sentinel makes the volume or endpoint inactive: an absent drive.
   - A sentinel behind a directory the user cannot search may well be there, so
     it is an infrastructure error instead (`SENTINEL_UNREADABLE`).
@@ -1723,8 +1726,8 @@ Checks include:
 The `preflight troubleshoot` command runs the same checks, and shows
 step-by-step remediation for each failure. First come the commands that fix
 several at once: `hosts setup-script` for each host that lacks packages or
-configuration, and `syncs init` for the volumes that lack sentinels or folders.
-It takes `--strictness`, and exits 1 under the same conditions as `check`. Its
+configuration, and `init` for the volumes that lack sentinels or folders. It
+takes `--strictness`, and exits 1 under the same conditions as `check`. Its
 `-o json` output gives each issue with its layer, subject, stable `code` (the
 enum member name), severity, and the remediation as plain text, and the commands
 to start with in `start_with`.
@@ -1997,6 +2000,279 @@ considered and rejected:
 - **The `| None` type convention** (meaning "not probed / not applicable") is
   consistently applied across all diagnostics models and well-understood by the
   error interpretation layer.
+
+### How nbkp Tells Drives and Folders Apart
+
+A sync makes its destination match its source, and deletes the rest. When a name
+of the config leads to the wrong place, it destroys a backup. Two things can be
+wrong, and a path shows neither:
+
+- **The place:** another drive is mounted there, or the path leads to another
+  folder.
+- **What is copied there:** the sources of two syncs were swapped, and each
+  place is the right one.
+
+So each place has an id, and `nbkp.lock` says which one each name of the config
+had, and what each destination is a copy of.
+[ADR-008](architecture-decision-record.md#adr-008--give-each-place-a-uuid-and-run-only-what-a-lock-file-recorded)
+says why it works like this. [Usage](usage.md#prepare-the-drives-and-folders)
+says what to run.
+
+**Three rules decide all of the rest:**
+
+1. **Giving an id is explicit.** Only `init` does it, as all later checks rely
+   on it.
+2. **Recording an id is not.** What does not conflict with the lock is added to
+   it. Only ids and sources decide that, and never the files of a folder.
+3. **A conflict stops what it concerns, and a person handles it.** nbkp neither
+   repairs it nor chooses.
+
+#### Not in Place Yet
+
+`init` and `lock` work as described here, for volumes and sync endpoints. These
+parts are decided and not written:
+
+- **`run`, `preflight check` and the generated script do not read the lock.**
+  They only check that the sentinels are there. Until they do, `nbkp lock` is
+  what adds to the lock and shows the conflicts.
+- **Nothing on services is in the lock.** The sentinel of a cloud folder still
+  [names its syncs](domain.md#the-folder-of-a-sync-on-a-service), and
+  `repository-id` is still in the config.
+- **Neither command shows the model, the size and the labels of a drive.** See
+  `disks status` for those.
+
+#### The Ids
+
+A place has its id in its sentinel (`sentinel.py`): `.nbkp-vol` at the root of a
+volume, `.nbkp-src` and `.nbkp-dst` in the folder of a sync endpoint.
+
+```yaml
+version: 3
+id: "9d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6"
+```
+
+- **It is a random UUID** (version 4), which `init` generates, and the file says
+  nothing else. Names, paths and syncs can all change, and the id stays.
+- **It never changes.** To give a place another id, a person deletes its
+  sentinel first.
+- **The two sentinels of a relay have the same id,** as it is one folder.
+- **A folder and its in-place snapshots are two places,** each with its id.
+- **An empty sentinel has no id.** They were all empty before nbkp had ids, and
+  `init` fills them.
+- **Each one is written beside itself first** (`.nbkp-dst.new`), then renamed,
+  so that none is half there. nbkp never writes one through a link.
+
+#### The Lock
+
+`nbkp.lock` is beside the config (`lockfile.py`):
+
+```yaml
+version: 1
+volumes:
+  laptop:
+    id: 5d0b7c1e-93a2-4f6b-8c57-2e41a9d3f608
+  usb:
+    id: 3b0c8f4e-6a57-4d0e-9a3f-1f2d5c7b8e90
+sync-endpoints:
+  photos:
+    id: 7f3a1b2c-5d4e-4f60-9a8b-0c1d2e3f4a5b
+  photos-on-usb:
+    id: 9d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6
+    sources:
+      - 7f3a1b2c-5d4e-4f60-9a8b-0c1d2e3f4a5b # the id of photos
+```
+
+- **The name of the config is the key,** so nbkp knows which id a name should
+  have, and that another one is wrong, and not new.
+- **`sources` has ids, and not names.** Renaming the source changes nothing for
+  its copies, and replacing it does.
+- **Syncs are not in it,** nor are their filters, `source-subdir`, retention or
+  options. They say what to do with the right places, and not which ones these
+  are.
+- **It is written whole or not at all,** and sorted by name, so that a diff only
+  shows what changed. A link to the file stays a link.
+- **It refuses what it does not know,** since writing it again would lose what a
+  newer nbkp added.
+
+#### Looking at a Place
+
+`init` and `lock` start with the same look (`identity/look.py`), which changes
+nothing. For each volume, in turn:
+
+1. **Is it the drive of the config?** With a `mount`, nbkp compares the drive
+   with all that the config says of it, as `disks check` does, and makes sure
+   that it is mounted at the path. With a `path` only, it can only tell that the
+   path is not on the disk of the system, as it is when a drive is not mounted.
+   A volume that has an id passes: somebody already told it from an empty
+   folder.
+
+2. **Which place is it?** nbkp reads the sentinels, and compares the id with the
+   lock (`identify`, in `identity/places.py`):
+
+   | The lock has for its name | The sentinel has | `PlaceStatus` |
+   |---|---|---|
+   | no id | no id | `WITHOUT_ID` |
+   | no id | an id that no other name has | `NOT_LOCKED` |
+   | an id | the same | `LOCKED` |
+   | an id | no id | `LOST_ID` |
+   | an id | another | `ANOTHER` |
+   | anything | the id of another name of the config | `OF_ANOTHER_NAME` |
+   | anything | something that nbkp does not understand | `NOT_UNDERSTOOD` |
+   | anything | two ids, in `.nbkp-src` and `.nbkp-dst` | `TWO_IDS` |
+
+- **The volume comes first.** When it is not the right one, its folders are not
+  those of the config, and nbkp leaves them out.
+- **The other names count as well,** those of the lock and those that were just
+  looked at. That is how two swapped paths, or a folder that was copied with its
+  sentinel, show even before they are in the lock.
+- **Two volumes with the same UUID in `mount` are one drive** under two names,
+  as on two hosts, and share their ids.
+- **A volume that is not mounted, or whose host does not answer, is away.** It
+  did not lose its id. Both commands skip it and succeed, as the drives are
+  rarely all there at once.
+
+#### Giving an Id: `init`
+
+`init` gives an id to the places that have none, and creates the folders and the
+snapshot layout that their syncs need. It writes only to drives and cloud
+folders, and never to the lock.
+
+**It looks at the whole volume before it writes anything there.** It writes
+nothing to the volume when one of these is not as expected:
+
+| It checks | So it refuses |
+|---|---|
+| that the drive is the one that the config describes | another drive, one that was formatted again, an empty folder where the drive is not mounted |
+| the ids in the lock, and those of the other names | a known place that became another, two swapped paths |
+| that the folder of a source is there, and not empty unless another sync fills it | a typo in a path, a drive without its files |
+| that the same disk is still there, right before it writes | a drive that was swapped or unplugged meanwhile |
+
+The script that writes makes the last check itself: it gets the device and the
+mountpoint that the look found, and stops when `df` no longer says the same.
+
+**Without an option, it only shows what it finds.** `--all` sees to all of it,
+apart from what nbkp cannot be sure of (`LeftOut`, in
+`identity/init_volumes.py`), which has to be named:
+
+| Left out | Why | What sees to it |
+|---|---|---|
+| A volume with a `path` only | Nothing says which drive it is on | `--volume` |
+| The same, on the disk of the system | It may be where a drive is not mounted | `--volume` and `--allow-system-disk` |
+| A place with an id in the lock, and none there | It may be another drive, or a new one | its name |
+| A sentinel that nbkp does not understand | A newer nbkp may have written it | its name |
+| A destination that has files | The next run deletes what its source does not have | `--sync`, or `--allow-existing-files` |
+
+- **The name of a place** is `--volume` for a volume, and `--volume` or `--sync`
+  for a folder. To name a drive says nothing of the files on it, so a
+  destination that has some needs its sync.
+- **A disk image or an encrypted folder** is known by the volume that it is on:
+  it has to be named when that one has a `path` only (`is_identified`). One that
+  is on no volume of the config is known by its own path.
+- **What nbkp creates itself is not a file,** such as an empty `staging`.
+- **The endpoint of a repository needs no such name.** A backup to it only adds
+  snapshots, and deletes no file that is there.
+
+#### Recording It: `lock`
+
+`lock` takes the ids that it finds into `nbkp.lock`, and writes nothing else. It
+is [pure logic](architecture.md#package-map) once the drives were looked at
+(`identity/lock_update.py`).
+
+**For each place:**
+
+| `PlaceStatus` | What `lock` does |
+|---|---|
+| `LOCKED` | nothing |
+| `NOT_LOCKED` | adds it |
+| `ANOTHER` | conflict: `--volume` or `--sync` accepts it |
+| `WITHOUT_ID`, `LOST_ID`, `NOT_UNDERSTOOD` | conflict: `init` has to give it an id |
+| `OF_ANOTHER_NAME`, `TWO_IDS` | a mistake, which no option accepts: correct the config, or delete the sentinel that was copied |
+
+**Then for each destination,** it compares the sources in the lock with those
+that the config now has, whether their syncs are enabled or not
+(`compare_sources`):
+
+| Sources in the lock | In the config | `SourcesStatus` | What becomes of it |
+|---|---|---|---|
+| none | photos | `MORE` | photos is added |
+| photos | photos, videos | `MORE` | videos is added |
+| photos, videos | photos | `LEFT_OVER` | the lock has a leftover: `--prune` removes videos |
+| photos, videos | photos, music | `REPLACED` | conflict: music may be there instead of videos |
+| photos | music | `REPLACED` | conflict: the folder is the copy of something else |
+| photos | no sync | `SAME` | kept, as the folder is still a copy of photos |
+
+- **Only the name of the sync accepts another source.** The sources of the lock
+  are then those of the config.
+- **Most destinations have one source,** as the config refuses a second sync to
+  an endpoint. Several are for repositories, also for one on a volume, and for
+  [cloud folders that syncs can share](#sharing-a-folder-on-a-service).
+- **A source without an id in the lock counts as an unknown one.** Its copy gets
+  its own id, and the source once it is known. It may also stand for a source
+  that is gone, so this is a conflict, and not a leftover.
+- **When a source gets another id,** such as on a new drive, its copies are a
+  conflict too. `--sync` accepts both at once.
+
+**What does not conflict is recorded, even next to a conflict.** The command
+then exits with code 1.
+
+#### What Left the Config
+
+The lock has nothing that the config does not have. An entry without a volume or
+an endpoint, or a source that no sync copies any more, says that the lock is not
+the one of this config (`leftovers`). Something was renamed or removed, or the
+file belongs to another config.
+
+- **It stops everything,** and not one sync, as it belongs to none. It happens
+  right after an edit, when somebody is there.
+- **`lock --prune` removes it, and nothing else.** It only compares the two
+  files, so it needs no drive.
+- **A renamed endpoint keeps its id,** as its folder has it: after `--prune`, it
+  is added under its new name. Its copies still have the right source.
+- **`lock --reset` is not for that.** It starts from an empty lock, and so
+  forgets the places that are away. When they are back, a wrong drive among them
+  would be added like a new one. It is for a lock that cannot be used any more,
+  and no message suggests it. It shows what it forgets, and what is not the same
+  as before.
+
+#### What a Run Does
+
+- **Before it copies anything,** it looks at the places as above, and adds what
+  does not conflict to the lock. It says what it added, and never changes or
+  removes an entry.
+- **A conflict makes the syncs that use the place broken,** and the others run.
+  A dry run goes on, with a warning, and adds nothing.
+- **Leftovers fail the whole run,** and `preflight check` too.
+- **When the lock cannot be written,** only the syncs that need a new entry
+  stop.
+- **A missing sentinel in the folder of an endpoint is an error,** once the
+  volume has shown its own id. Before that, the drive is only away.
+- **The generated script** has the ids of the moment it was generated, and
+  checks them without the lock.
+
+#### On Services
+
+- **A cloud folder** has a `.nbkp-dst`, or a `.nbkp-src` for an import, as a
+  folder on a drive does. The lock has it under its service and its path. nbkp
+  proves each time, from the filters, that the syncs that share one can.
+- **A restic or Borg repository** has an id already, which the lock takes. One
+  on a volume is in a sync endpoint, which has its own id too, and the sources.
+- **Where nothing can be written,** such as a database, a git server or a
+  read-only folder, nbkp makes up the id, and the lock has it next to the
+  address. An address never has a user name or a password.
+- **Another address is a conflict.** `lock --service` accepts it, and the id
+  stays: it is the same source, elsewhere. A source that is really another one
+  gets another name.
+
+#### What It Does Not Notice
+
+- **A clone of a whole disk,** sentinels included. With a `mount`, two drives
+  with one UUID in one host are refused.
+- **A wrong filter or `source-subdir`,** and a source that lost its files. The
+  places are still the right ones.
+- **A folder that another config writes to.** It has an id that the lock does
+  not know, like any new one.
+- **A lock that was lost.** The next one is filled with the places as they are,
+  so keep it with the config.
 
 ### Endpoint Filtering
 
@@ -2406,14 +2682,14 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
   - **When it cannot, nbkp lists the folder**, as below, to find out why. Some
     storage, such as S3, gives nothing for a file that does not exist, and no
     error. So only the list tells a missing sentinel from an empty one.
-  - **Only `syncs init` writes it** (`rclone rcat`, which creates the folder
-    too), and then checks again. A folder that has files is left to the person
-    (`--adopt`, `--adopt-all`), as nothing says whose they are.
+  - **Only `init` writes it** (`rclone rcat`, which creates the folder too), and
+    then checks again. A folder that has files is left to the person, who sees
+    them first, as nothing says whose they are.
   - **With a wrong password, a `crypt` remote looks empty.** rclone leaves out
     the names that it cannot decrypt, and succeeds. A run would upload
     everything once more, beside the first copy. The missing sentinel stops it,
-    and `syncs init` does not mark such a folder, even with `--adopt-all`:
-    rclone mentions those names among its messages.
+    and `init` does not mark such a folder with `--all`: rclone mentions those
+    names among its messages.
   - **It is version 2,** the first that lists several syncs. nbkp refuses any
     other, and ignores what it does not know in this one.
   - **When it names others too,** nbkp checks that they can
@@ -2438,10 +2714,10 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
   through a server on it, such as SFTP.
 
 - **A folder that does not exist** has its own exit code. For an export, nbkp
-  then asks about the remote alone, as `syncs init` creates the folder of the
-  `path`, and not the remote's own. That one has to exist
-  (`REMOTE_FOLDER_MISSING`): it more likely moved. Most cloud storage with
-  buckets has no folders inside them, so there only a missing bucket is noticed.
+  then asks about the remote alone, as `init` creates the folder of the `path`,
+  and not the remote's own. That one has to exist (`REMOTE_FOLDER_MISSING`): it
+  more likely moved. Most cloud storage with buckets has no folders inside them,
+  so there only a missing bucket is noticed.
 
 - **A failed MEGA sign-in says nothing about the network**, as rclone's MEGA
   library drops the reason. So nbkp then asks for a page of MEGA, once a host
@@ -2513,10 +2789,11 @@ one that is not, or one that adds checksums. Only the sentinel shows it. Hence
 also the single error for two exports on one remote: folders inside one another,
 where no sentinel would show the conflict.
 
-`syncs init --adopt` of a sync adds it to those that the folder has when it can
-share it with them, and takes the folder from the others, which stop. This is
-also how a renamed sync gets its folder back. `--adopt-all` never takes a folder
-from a sync.
+`init --sync` adds the sync to those that the folder has when it can share it
+with them, and takes the folder from those that the config no longer has. This
+is how a renamed sync gets its folder back. It never takes a folder from another
+sync of the config: whoever names a new sync may have a wrong `path`, and both
+would then delete the files of the other.
 
 ### restic Syncs
 
@@ -3022,7 +3299,7 @@ host that holds the mirrors:
 | `rclone config dump` | Tell whether the remote leads to a folder of the host and, for a configuration that is sent, whether a remote renews its sign-in |
 | `rclone cat --head 65536 <remote:path>/.nbkp-dst` | Read which syncs the folder belongs to, in preflight and before an export |
 | `rclone lsf --max-depth 1 <remote:path>` | Ask the service for the folder, when that fails, and for an import |
-| `rclone rcat <remote:path>/.nbkp-dst` | Give the folder to a sync, in `syncs init --apply` |
+| `rclone rcat <remote:path>/.nbkp-dst` | Give the folder to a sync, in `init` |
 | `rclone lsf --config /dev/null --http-url https://g.api.mega.co.nz/cs :http:` | Ask whether MEGA can be reached, when the answer above does not tell |
 | `rclone sync --links --filter='- .nbkp-*' ... <from> <to>` | Make one side match the other; with `--dry-run`, only say how |
 
@@ -3189,11 +3466,13 @@ full path in `/Applications/VeraCrypt.app`, and `--text --non-interactive`:
 | `VeraCrypt --stdin --filesystem=none --pim=<pim> --keyfiles= --protect-hidden=no --mount <image>` | Open it without mounting it (password on stdin) |
 | `VeraCrypt --dismount <image>` | Close it, once unmounted |
 
-### Preparing volumes for their syncs
+### Ids of volumes and folders
 
-`syncs init` runs two scripts on the host of each volume, with `sh -c`. The
-first finds where the volume is, and the second looks at what its syncs need.
-Only with `--apply` does the second create what is missing:
+`init` and `lock` run two scripts on the host of each volume, with `sh -c`. The
+first finds where the volume is. The second says what its syncs need, and what
+its sentinels say. nbkp then
+[decides](#how-nbkp-tells-drives-and-folders-apart). `init` runs the second once
+more to create what is missing, with the sentinels to write:
 
 | Command | Purpose |
 |---|---|
@@ -3202,9 +3481,10 @@ Only with `--apply` does the second create what is missing:
 | `mkdir -p <directory>`, `btrfs subvolume create <staging>` | Create the directories of a destination |
 | `ln -s <target> <latest>` | Create the `latest` symlink |
 
-It creates the sentinels with the shell alone, and reads the drive with the
-commands of `disks check`, in [Preflight checks](#preflight-checks). On cloud
-storage, it runs the commands of [rclone syncs](#rclone-syncs-1).
+It reads the sentinels with `tr` and `head`, writes them with the shell and
+`mv`, and reads the drive with the commands of `disks check`, in
+[Preflight checks](#preflight-checks). On cloud storage, it runs the commands of
+[rclone syncs](#rclone-syncs-1).
 
 ### The picture and the video of the backup graph
 

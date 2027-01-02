@@ -15,12 +15,15 @@ from rich.console import Console
 
 from nbkp.cliwiring.output import (
     NO_IN_PLACE_SNAPSHOTS,
+    format_lock_file_error,
     format_run_lock_error,
     format_unknown_names,
 )
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.config import ConfigError
 from nbkp.config.output import config_error_json, format_config_error
+from nbkp.kebab import kebab
+from nbkp.lockfile import LockFileError, LockFileErrorKind
 from nbkp.runlock import RunLockError
 
 
@@ -51,7 +54,11 @@ class NoInPlaceSnapshotsError(ValueError):
 
 
 type CommonError = (
-    ConfigError | UnknownNamesError | NoInPlaceSnapshotsError | RunLockError
+    ConfigError
+    | UnknownNamesError
+    | NoInPlaceSnapshotsError
+    | RunLockError
+    | LockFileError
 )
 
 
@@ -59,12 +66,15 @@ def exit_code_of(e: CommonError) -> int:
     """
     Return the exit code for *e*.
 
-    2 for a configuration or usage error, 1 for a lock another command holds.
+    2 for a configuration or usage error, 1 for a lock another command holds or a file
+    that cannot be written.
     """
     match e:
         case ConfigError() | UnknownNamesError() | NoInPlaceSnapshotsError():
             return 2
-        case RunLockError():
+        case LockFileError() if e.kind is not LockFileErrorKind.UNWRITABLE:
+            return 2
+        case RunLockError() | LockFileError():
             return 1
 
 
@@ -106,6 +116,8 @@ def _print_human(e: CommonError, *, only_mounting: bool) -> None:
         case RunLockError():
             message = format_run_lock_error(e, only_mounting=only_mounting)
             typer.echo(f"Error: {message}", err=True)
+        case LockFileError():
+            typer.echo(f"Error: {format_lock_file_error(e)}", err=True)
 
 
 def _error_json(e: CommonError, *, only_mounting: bool) -> dict[str, object]:
@@ -133,5 +145,13 @@ def _error_json(e: CommonError, *, only_mounting: bool) -> dict[str, object]:
                     "reason": e.kind,
                     "message": format_run_lock_error(e, only_mounting=only_mounting),
                     "lock_path": str(e.path),
+                },
+            }
+        case LockFileError():
+            return {
+                "error": {
+                    "reason": f"lock-file-{kebab(e.kind)}",
+                    "message": format_lock_file_error(e),
+                    "path": str(e.path),
                 },
             }

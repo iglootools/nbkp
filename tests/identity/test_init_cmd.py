@@ -1,4 +1,4 @@
-"""Tests for `syncs init`, whose script runs for real on temporary directories."""
+"""Tests for `nbkp init`, whose script runs for real on temporary directories."""
 
 import json
 import os
@@ -12,6 +12,7 @@ from typer.testing import Result
 
 from nbkp.cli import app
 from nbkp.config import (
+    REPOSITORY_DIR,
     Config,
     DriveConfig,
     InPlaceSnapshotEngine,
@@ -29,26 +30,12 @@ from nbkp.config import (
 )
 from nbkp.config.protocol.sync_endpoint import SnapshotEngine
 from nbkp.config.testkit import write_config
-from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.syncsetup.script import WRONG_PLACE_EXIT, generate_script, locate_script
+from nbkp.identity.script import WRONG_PLACE_EXIT, generate_script, locate_script
 from tests.fakes import FakeCommandRunner, completed, fake_runtime
 from tests.fixtures.cli import runner
+from tests.fixtures.shell import run_shell
 
 _UUID = "44444444-4444-4444-8444-444444444444"
-
-
-def _run_shell(
-    cmd: list[str],
-    volume: Volume,
-    resolved: ResolvedEndpoints,
-    *,
-    stdin: str | None = None,
-    idempotent: bool = False,
-) -> subprocess.CompletedProcess[str]:
-    """Run the scripts for real, and nothing else."""
-    del volume, resolved, stdin, idempotent
-    assert cmd[0] == "sh"
-    return subprocess.run(cmd, capture_output=True, text=True, check=False)
 
 
 def _config(tmp_path: Path, engine: SnapshotEngine | None = None) -> Config:
@@ -87,17 +74,20 @@ _ALLOWED = (
 )
 
 
+_NAMED = ("-v", "laptop", "-v", "first", "-v", "second", *_ALLOWED)
+
+
 def _invoke(
     config_dir: Path,
     config: Config,
     *args: str,
-    run: Any = _run_shell,  # noqa: ANN401 -- a runner, real or fake
+    run: Any = run_shell,  # noqa: ANN401 -- a runner, real or fake
 ) -> Result:
     config_dir.mkdir(exist_ok=True)
     write_config(config_dir, config)
     return runner.invoke(
         app,
-        ["syncs", "init", "-c", str(config_dir), *args],
+        ["init", "-c", str(config_dir), *args],
         obj=fake_runtime(run=run),
     )
 
@@ -106,11 +96,13 @@ def _tree(root: Path) -> set[str]:
     return {str(p.relative_to(root)) for p in root.rglob("*")}
 
 
-def test_marks_where_a_repository_is(tmp_path: Path) -> None:
+def test_marks_where_a_repository_is_also_when_it_is_there(tmp_path: Path) -> None:
     config = _config(tmp_path)
-    photos = tmp_path / "laptop/my photos"
-    photos.mkdir()
-    (photos / "a.jpg").touch()
+    (tmp_path / "laptop/my photos").mkdir()
+    (tmp_path / "laptop/my photos/a.jpg").touch()
+    # A backup deletes nothing there, so nobody is asked about it.
+    relay = tmp_path / "first/backups/photos"
+    (relay / REPOSITORY_DIR).mkdir(parents=True)
     service = ResticService(
         slug="history",
         type="restic",
@@ -122,10 +114,10 @@ def test_marks_where_a_repository_is(tmp_path: Path) -> None:
         update={"services": {service.slug: service}, "syncs": {backup.slug: backup}},
     )
 
-    result = _invoke(tmp_path / "c", config, "--apply", *_ALLOWED)
+    result = _invoke(tmp_path / "c", config, *_NAMED)
 
     assert result.exit_code == 0, result.output
-    assert (tmp_path / "first/backups/photos/.nbkp-dst").exists()
+    assert (relay / ".nbkp-dst").exists()
 
 
 def test_shows_what_is_missing_then_creates_it(tmp_path: Path) -> None:
@@ -134,14 +126,14 @@ def test_shows_what_is_missing_then_creates_it(tmp_path: Path) -> None:
     photos.mkdir()
     (photos / "a.jpg").touch()
 
-    shown = _invoke(tmp_path / "config", config, *_ALLOWED)
+    shown = _invoke(tmp_path / "config", config, *_NAMED, "--dry-run")
 
     assert shown.exit_code == 0, shown.output
     assert "would create my photos/.nbkp-src (marks a source)" in shown.stdout
-    assert "Nothing was created" in shown.stdout
+    assert "Nothing was changed" in shown.stdout
     assert not _tree(tmp_path / "first")
 
-    done = _invoke(tmp_path / "config", config, *_ALLOWED, "--apply")
+    done = _invoke(tmp_path / "config", config, *_NAMED)
 
     assert done.exit_code == 0, done.output
     assert _tree(tmp_path / "laptop") == {
@@ -154,11 +146,11 @@ def test_shows_what_is_missing_then_creates_it(tmp_path: Path) -> None:
     }
     assert (tmp_path / "second/latest").readlink() == Path("/dev/null")
 
-    again = _invoke(tmp_path / "config", config, "--apply")
+    again = _invoke(tmp_path / "config", config, "--all")
 
     # The markers now say what the option had to.
     assert again.exit_code == 0, again.output
-    assert again.stdout.count("has all that its syncs need") == 3
+    assert again.stdout.count("has its id, and all that its syncs need") == 3
 
 
 @pytest.mark.parametrize(
@@ -174,7 +166,7 @@ def test_the_layout_is_that_of_the_engine(
     engine: SnapshotEngine | None,
     made: set[str],
 ) -> None:
-    args = ("-v", "second", *_ALLOWED, "--apply")
+    args = ("-v", "second", *_ALLOWED)
 
     result = _invoke(tmp_path / "config", _config(tmp_path, engine), *args)
 
@@ -201,7 +193,7 @@ def test_a_folder_that_btrfs_will_capture_is_made_a_subvolume(tmp_path: Path) ->
     result = _invoke(
         tmp_path / "config",
         config.model_copy(update={"volumes": {**config.volumes, "first": first}}),
-        *("-v", "first", *_ALLOWED, "--apply"),
+        *("-v", "first", *_ALLOWED),
         run=run,
     )
 
@@ -213,7 +205,7 @@ def test_a_folder_that_btrfs_will_capture_is_made_a_subvolume(tmp_path: Path) ->
 def test_snapshots_without_a_latest_one_are_left_alone(tmp_path: Path) -> None:
     # A `latest` that says there is none has the next sync delete them all.
     config = _config(tmp_path, "hard-link")
-    args = ("-v", "second", *_ALLOWED, "--apply")
+    args = ("-v", "second", *_ALLOWED)
     (tmp_path / "second/snapshots/2026-03-06T14:30:00.000Z").mkdir(parents=True)
 
     result = _invoke(tmp_path / "config", config, *args)
@@ -224,7 +216,7 @@ def test_snapshots_without_a_latest_one_are_left_alone(tmp_path: Path) -> None:
 
 
 def test_zfs_needs_root_for_its_dataset(tmp_path: Path) -> None:
-    args = ("-v", "second", *_ALLOWED, "--apply")
+    args = ("-v", "second", *_ALLOWED)
     config = _config(tmp_path, "zfs")
 
     result = _invoke(tmp_path / "config", config, *args)
@@ -260,7 +252,7 @@ def test_prepares_the_place_for_the_snapshots_of_a_source(
     result = _invoke(
         tmp_path / "config",
         config.model_copy(update={"volumes": {**config.volumes, "laptop": laptop}}),
-        *("-v", "laptop", *_ALLOWED, "--apply"),
+        *("-v", "laptop", *_ALLOWED),
     )
 
     assert result.exit_code == 0, result.output
@@ -291,7 +283,7 @@ def test_a_folder_to_back_up_is_neither_made_up_nor_marked_empty(
         for name in content:
             (photos / name).touch()
 
-    result = _invoke(tmp_path / "config", config, "-v", "laptop", *_ALLOWED, "--apply")
+    result = _invoke(tmp_path / "config", config, "-v", "laptop", *_ALLOWED)
 
     assert result.exit_code == 1
     assert said in result.stdout
@@ -304,10 +296,10 @@ def test_what_is_there_is_never_changed(tmp_path: Path) -> None:
     (second / "snapshots").write_text("mine")
     (second / "latest").symlink_to("snapshots/2026-01-01T00:00:00.000Z")
 
-    result = _invoke(tmp_path / "config", config, "-v", "second", *_ALLOWED, "--apply")
+    result = _invoke(tmp_path / "config", config, "-v", "second", *_ALLOWED)
 
     assert result.exit_code == 1
-    assert "snapshots could not be created: it is not a folder" in result.stdout
+    assert "snapshots could not be made or read: it is not a folder" in result.stdout
     assert (second / "snapshots").read_text() == "mine"
     assert str((second / "latest").readlink()).startswith("snapshots/2026")
 
@@ -342,7 +334,7 @@ def test_the_disk_of_the_system_needs_a_word(tmp_path: Path) -> None:
 def test_a_path_that_does_not_exist(tmp_path: Path) -> None:
     config = _one(LocalVolume(slug="usb", path=str(tmp_path / "gone")))
 
-    result = _invoke(tmp_path, config, "-v", "usb", "--apply")
+    result = _invoke(tmp_path, config, "-v", "usb")
 
     assert result.exit_code == 1
     assert "is not a folder that nbkp can open" in result.stdout
@@ -353,7 +345,7 @@ def test_a_host_out_of_reach_is_skipped(tmp_path: Path) -> None:
     config = _one(RemoteVolume(slug="usb", ssh_endpoint="nas", path="/mnt/usb"))
     run = FakeCommandRunner().on("sh", returns=TimeoutError("timed out"))
 
-    result = _invoke(tmp_path, config, "-v", "usb", "--apply", run=run)
+    result = _invoke(tmp_path, config, "-v", "usb", run=run)
 
     assert result.exit_code == 0, result.output
     assert "skipped: its host is out of reach" in result.stdout
@@ -369,7 +361,7 @@ def _drive_config() -> Config:
 
 def test_a_drive_that_is_not_mounted_is_not_written_to(tmp_path: Path) -> None:
     run = FakeCommandRunner().on("test", returns=completed(1))
-    args = ("-v", "usb", "--apply", "--no-mount", "--allow-system-disk", "usb")
+    args = ("-v", "usb", "--no-mount", "--allow-system-disk", "usb")
     # What is there when nothing is mounted: a folder on the disk of the system.
     place = "/mnt/usb\n/dev/sda1 /\n/dev/sda1 /\n/dev/sda1 /\nno\n"
     run.on("sh", "-c", locate_script(), returns=completed(stdout=place))
@@ -395,7 +387,7 @@ def test_a_disk_that_holds_another_drive_is_refused(tmp_path: Path) -> None:
         .on("lsblk", returns=completed(stdout=json.dumps({"blockdevices": [other]})))
         .on("readlink", returns=completed(stdout="/dev/sda\n"))
     )
-    args = ("-v", "usb", "--apply", "--no-mount")
+    args = ("-v", "usb", "--no-mount")
 
     result = _invoke(tmp_path, _drive_config(), *args, run=run)
 

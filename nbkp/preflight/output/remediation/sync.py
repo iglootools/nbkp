@@ -220,11 +220,11 @@ def _folder_not_marked_fix(
     match kind:
         case RefusalKind.SENTINEL_OF_ANOTHER_SYNC:
             problem = (
-                f" belongs to {owner}. Correct the `path` of this sync. If it replaces"
-                f" {owner}, is {owner} renamed, or can share the folder, give it the"
-                " folder:"
+                f" belongs to {owner}. Correct the `path` of this sync. If"
+                f" {owner} is no longer in the config, or can share the folder, give it"
+                " to this one:"
             )
-            adopt = ("--adopt", sync.slug)
+            options = ()
         case RefusalKind.SENTINEL_SHARED_UNSAFELY if isinstance(sync, RcloneSyncConfig):
             return _shared_unsafely_fix(sync, SyncSlug(owner), folder, ctx)
         case RefusalKind.SENTINEL_UNREADABLE:
@@ -233,20 +233,19 @@ def _folder_not_marked_fix(
                 " changed it, or a newer nbkp wrote it. If the folder is the right one,"
                 " replace it:"
             )
-            adopt = ("--adopt", sync.slug)
+            options = ()
         case _:
             problem = (
                 f" has no {DESTINATION_SENTINEL} to say that it belongs to this sync."
-                " If you never marked it, see what is there, and mark it. Otherwise,"
+                " If you never marked it, see what is there, and mark it with the same"
+                " command without --dry-run. Otherwise,"
                 " the `path` of the sync may be wrong, or something deleted the"
                 " folder:"
             )
-            adopt = ()
+            options = ("--dry-run",)
     return [
         format_line(FIX, folder, problem),
-        format_command(
-            _init_command(sync, ctx, *adopt, *(["--apply"] if adopt else [])),
-        ),
+        format_command(_init_command(sync, ctx, *options)),
     ]
 
 
@@ -300,9 +299,10 @@ def _shared_unsafely_fix(
         format_line(
             FIX,
             "Change the `filters` so that no file passes those of both, or give each a"
-            f" folder of its own. If {other} no longer writes there, take the folder:",
+            f" folder of its own. If {other} no longer writes there, remove it from the"
+            f" config or delete {DESTINATION_SENTINEL} in the folder, then run:",
         ),
-        format_command(_init_command(sync, ctx, "--adopt", sync.slug, "--apply")),
+        format_command(_init_command(sync, ctx)),
         format_line(
             FIX,
             "Only if you can guarantee that they never write the same file, add to this"
@@ -313,17 +313,8 @@ def _shared_unsafely_fix(
 
 
 def _init_command(sync: BaseSyncConfig, ctx: TroubleshootContext, *args: str) -> str:
-    """Return the command that looks at the folder of *sync*, with *args*."""
-    return ctx.invocation.command(
-        "syncs",
-        "init",
-        *(
-            arg
-            for endpoint in ctx.config.endpoints_of(sync)
-            for arg in ("-v", endpoint.volume)
-        ),
-        *args,
-    )
+    """Return the command that marks the folder of *sync*, with *args*."""
+    return ctx.invocation.command("init", "--sync", sync.slug, *args)
 
 
 def _local_folder_fix(sync: BaseSyncConfig, folder: str) -> Lines:

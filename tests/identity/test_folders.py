@@ -1,4 +1,4 @@
-"""Tests for what `syncs init` does about the folders on cloud services."""
+"""Tests for what `nbkp init` does about the folders on cloud services."""
 
 import json
 import subprocess
@@ -19,10 +19,10 @@ from nbkp.config import (
     Volume,
 )
 from nbkp.config.testkit import write_config
+from nbkp.identity.folders import FolderInitKind, folder_init_kind
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.syncengine.rclone.check import FolderCheck
 from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
-from nbkp.syncsetup.folders import FolderInitKind, folder_init_kind
 from tests.fakes import completed, fake_runtime
 from tests.fixtures.cli import runner
 from tests.rclone_config import sentinel_of
@@ -125,7 +125,7 @@ def _invoke(tmp_path: Path, config: Config, cloud: _Cloud, *args: str) -> Result
     write_config(tmp_path, config)
     return runner.invoke(
         app,
-        ["syncs", "init", "-c", str(tmp_path), *args],
+        ["init", "-c", str(tmp_path), *args],
         obj=fake_runtime(run=cloud),
     )
 
@@ -161,15 +161,19 @@ _LEFT = {
     ("args", "expected"),
     [
         ((), {**_LEFT, "new": "not-marked", "empty": "not-marked"}),
-        (("--apply",), _LEFT),
-        (("--apply", "--adopt-all"), {**_LEFT, "full": "marked"}),
+        (("--all",), _LEFT),
+        (("--all", "--allow-existing-files"), {**_LEFT, "full": "marked"}),
+        (("--all", "-n"), {**_LEFT, "new": "not-marked", "empty": "not-marked"}),
         (
-            ("--apply", "--adopt", "other", "--adopt", "odd"),
-            {**_LEFT, "other": "marked", "odd": "marked"},
+            ("-s", "other", "-s", "odd", "-s", "full"),
+            {"full": "marked", "other": "marked", "odd": "marked"},
         ),
+        (("-s", "disabled"), {"disabled": "marked"}),
+        (("-v", "laptop"), {}),
+        (("-s", "import"), {}),
     ],
 )
-def test_only_what_a_person_adopts_is_taken_over(
+def test_a_folder_is_only_marked_when_it_is_asked_for(
     tmp_path: Path,
     args: tuple[str, ...],
     expected: dict[str, str],
@@ -178,11 +182,11 @@ def test_only_what_a_person_adopts_is_taken_over(
 
     result = _invoke(tmp_path, _config(*_SLUGS), cloud, "-o", "json", *args)
 
-    assert result.exit_code == 1
     assert _folders(result) == expected
     before = _cloud()
-    for slug, status in expected.items():
-        owner = sentinel_of(slug) if status == "marked" else before.owner(slug)
+    for slug in _SLUGS:
+        is_marked = expected.get(slug) == "marked"
+        owner = sentinel_of(slug) if is_marked else before.owner(slug)
         assert cloud.owner(slug) == owner
 
 
@@ -193,9 +197,16 @@ def test_says_what_is_there_and_what_to_do(tmp_path: Path) -> None:
     assert "new: would mark cloud:new" in text
     assert "belong to this sync: 0.jpg, 1.jpg, 2.jpg, 3.jpg, 4.jpg and 2 more" in text
     assert "other: cloud:other belongs to gone, and gone is no sync of this" in text
-    assert "If it replaces gone, add --adopt other" in text
-    assert "add --adopt-all" in text
-    assert "To do it, add --apply" in text
+    assert "remove gone from the config, then add --sync other" in text
+    assert "give them their ids with nbkp init --all" in text
+
+
+def test_a_folder_that_is_named_says_what_it_has(tmp_path: Path) -> None:
+    shown = _invoke(tmp_path, _config("full"), _cloud(), "-s", "full", "--dry-run")
+    text = " ".join(shown.output.split())
+
+    assert "[dry-run] What would be created:" in text
+    assert "would mark cloud:full, which has files: 0.jpg, 1.jpg" in text
 
 
 _RAW = ["+ *.raw", "- *"]
@@ -206,14 +217,16 @@ _REST = ["- *.[rR][aA][wW]"]
     ("owners", "filters", "args", "expected"),
     [
         (["rest"], _REST, (), ("can-be-shared", ["rest"])),
-        (["rest"], _REST, ("--adopt-all",), ("marked", ["raw", "rest"])),
-        (["rest"], _REST, ("--adopt", "raw"), ("marked", ["raw", "rest"])),
-        (["gone", "rest"], _REST, ("--adopt", "raw"), ("marked", ["raw", "rest"])),
-        (["rest"], [], ("--adopt-all",), ("of-another-sync", ["rest"])),
-        (["rest"], [], ("--adopt", "raw"), ("marked", ["raw"])),
+        (["rest"], _REST, ("--all",), ("marked", ["raw", "rest"])),
+        (["rest"], _REST, ("-s", "raw"), ("marked", ["raw", "rest"])),
+        (["gone", "rest"], _REST, ("-s", "raw"), ("marked", ["raw", "rest"])),
+        (["rest"], [], ("--all",), ("of-another-sync", ["rest"])),
+        # Not even by name: both would delete the files of the other.
+        (["rest"], [], ("-s", "raw"), ("of-another-sync", ["rest"])),
+        (["gone"], [], ("-s", "raw"), ("marked", ["raw"])),
         (["raw", "rest"], _REST, (), ("there", ["raw", "rest"])),
-        (["raw", "rest"], [], ("--adopt-all",), ("shared-unsafely", ["raw", "rest"])),
-        (["raw", "rest"], [], ("--adopt", "raw"), ("marked", ["raw"])),
+        (["raw", "rest"], [], ("--all",), ("shared-unsafely", ["raw", "rest"])),
+        (["raw", "rest"], [], ("-s", "raw"), ("shared-unsafely", ["raw", "rest"])),
     ],
 )
 def test_a_folder_is_shared_only_by_syncs_whose_files_differ(
@@ -227,7 +240,7 @@ def test_a_folder_is_shared_only_by_syncs_whose_files_differ(
     config = _config("raw", "rest", filters={"raw": _RAW, "rest": filters})
     cloud = _Cloud({"shared": {".nbkp-dst": sentinel_of(*owners), "a.raw": ""}})
 
-    result = _invoke(tmp_path, config, cloud, "-o", "json", "--apply", *args)
+    result = _invoke(tmp_path, config, cloud, "-o", "json", *args)
 
     assert _folders(result) == {"raw": status}
     assert cloud.owner("shared") == sentinel_of(*after)
@@ -237,7 +250,7 @@ def test_says_who_shares_a_folder_and_who_loses_it(tmp_path: Path) -> None:
     config = _config("raw", "rest", filters={"raw": _RAW, "rest": _REST})
     cloud = _Cloud({"shared": {".nbkp-dst": sentinel_of("gone", "rest")}})
 
-    shown = _invoke(tmp_path, config, cloud, "--adopt", "raw")
+    shown = _invoke(tmp_path, config, cloud, "-s", "raw", "-n")
     text = " ".join(shown.output.split())
 
     assert "would mark cloud:shared, shared with rest, taken from gone, which" in text
@@ -248,46 +261,19 @@ def test_a_service_that_does_not_answer_is_skipped(tmp_path: Path) -> None:
         tmp_path,
         _config("new"),
         _Cloud(offline=True),
-        *("-o", "json", "--apply"),
+        *("-o", "json", "--all"),
     )
     assert _folders(result) == {"new": "no-answer"}
-
-
-def test_only_the_syncs_of_the_chosen_volumes_are_looked_at(tmp_path: Path) -> None:
-    result = _invoke(
-        tmp_path,
-        _config("new"),
-        _cloud(),
-        *("-o", "json", "-v", "usb"),
-    )
-    assert _folders(result) == {}
 
 
 def test_a_credential_that_is_missing_is_said_of_its_sync(tmp_path: Path) -> None:
     config = _config("new", credential_id="rclone").model_copy(
         update={"credential_provider": CredentialProvider.ENV},
     )
-    result = _invoke(tmp_path, config, _cloud(), "-o", "json", "--apply")
+    result = _invoke(tmp_path, config, _cloud(), "-o", "json", "--all")
 
     assert result.exit_code == 1
     assert _folders(result) == {"new": "no-credential"}
-
-
-@pytest.mark.parametrize(
-    "slug",
-    ["unknown", "disabled", "import"],
-)
-def test_a_sync_without_a_folder_to_mark_cannot_adopt_one(
-    tmp_path: Path,
-    slug: str,
-) -> None:
-    cloud = _cloud()
-    args = ("--apply", "--adopt", slug)
-
-    result = _invoke(tmp_path, _config("new", "disabled"), cloud, *args)
-
-    assert result.exit_code == 2
-    assert cloud.owner("new") is None
 
 
 def _unmarked(*names: str, hides_names: bool = False) -> FolderCheck:
@@ -302,21 +288,23 @@ def _unmarked(*names: str, hides_names: bool = False) -> FolderCheck:
 
 
 @pytest.mark.parametrize(
-    ("adopts", "expected"),
+    ("is_named", "expected"),
     [(False, FolderInitKind.HIDES_NAMES), (True, FolderInitKind.NOT_MARKED)],
 )
 def test_names_that_do_not_decrypt_need_the_sync_to_be_named(
     *,
-    adopts: bool,
+    is_named: bool,
     expected: FolderInitKind,
 ) -> None:
-    """Else `--adopt-all` would have a wrong password fill a folder a second time."""
+    """Else `--all` would have a wrong password fill a folder a second time."""
     kind = folder_init_kind(
         _unmarked(hides_names=True),
         has_files=False,
         shares=True,
-        adopts=adopts,
-        adopts_files=True,
+        is_named=is_named,
+        is_free=True,
+        shares_all=True,
+        existing_files=True,
     )
     assert kind is expected
 
@@ -330,7 +318,7 @@ def test_names_that_do_not_decrypt_need_the_sync_to_be_named(
         (ServiceState.NO_ANSWER, FolderInitKind.NO_ANSWER),
     ],
 )
-def test_nobody_adopts_what_could_not_be_looked_at(
+def test_what_could_not_be_looked_at_is_never_marked(
     state: ServiceState,
     expected: FolderInitKind,
 ) -> None:
@@ -338,7 +326,9 @@ def test_nobody_adopts_what_could_not_be_looked_at(
         FolderCheck(ServiceAnswer(state)),
         has_files=False,
         shares=True,
-        adopts=True,
-        adopts_files=True,
+        is_named=True,
+        is_free=True,
+        shares_all=True,
+        existing_files=True,
     )
     assert kind is expected

@@ -439,7 +439,7 @@ doesn't:
     the client of a database, and `nbkp services exec` runs one command.
 - **Idempotent**: skips already-unlocked and already-mounted volumes
 - **Integrated into `run` and every command that needs the drives**, such as
-  `preflight check`, `snapshots show` and `syncs init`:
+  `preflight check`, `snapshots show` and `init`:
   - Mount before running, umount in a `finally` block (even on failure).
   - Leave each volume as it was found: only what nbkp mounted is unmounted, and
     only what it unlocked is locked. `umount: always` or `never` changes that
@@ -468,9 +468,15 @@ doesn't:
   - `disks add` turns one into a volume of the config: as it is or, for a drive
     to create, as `disks create-script` is to make it.
   - `disks detect` adds what the config leaves out of a drive of a Linux host.
-- **Setup of the volumes**: `syncs init` creates the sentinels, the folders and
-  the snapshot layout, only on the right drive. It also marks the folders that
-  rclone syncs write to on cloud storage
+- **An id for each drive and folder**, so that another one in its place is
+  noticed:
+  - `init` shows what it finds, and gives the right ones an id. It writes
+    nothing to a drive that is not the one of the config, and has you name what
+    it cannot be sure of. It creates the folders and the snapshot layout too,
+    and marks the folders that rclone syncs write to on cloud storage.
+  - `lock` records the ids beside the config, in `nbkp.lock`, with what each
+    destination is a copy of. It adds what is new, and another drive, folder or
+    source is only accepted by its name.
 - **Standalone commands**: `disks mount` and `disks umount` for manual lifecycle
   management
 - **Disk images that shrink**: on macOS, a sparse bundle gives the space of

@@ -14,12 +14,13 @@ from nbkp.credentials.cli import app as credentials_app
 from nbkp.demo.cli import app as demo_app
 from nbkp.disks.cli import app as disks_app
 from nbkp.hosts.cli import app as hosts_app
+from nbkp.identity.cli.init_cmd import init_cmd
+from nbkp.identity.cli.lock_cmd import lock_cmd
 from nbkp.ordering.cli import app as ordering_app
 from nbkp.preflight.cli import app as preflight_app
 from nbkp.remote.pool import connection_scope
 from nbkp.services.cli import app as services_app
 from nbkp.sh.cli.sh_cmd import sh_cmd
-from nbkp.syncsetup.cli import app as syncs_app
 
 
 def _version_callback(*, value: bool) -> None:
@@ -68,12 +69,13 @@ app.add_typer(ordering_app)
 app.add_typer(preflight_app)
 app.add_typer(services_app)
 app.add_typer(snapshots_app)
-app.add_typer(syncs_app)
 app.add_typer(
     demo_app,
     name="demo",
     help="Demo CLI: sample output rendering and seed data",
 )
 
+app.command(name="init")(init_cmd)
+app.command(name="lock")(lock_cmd)
 app.command(name="run")(run_cmd)
 app.command(name="sh")(sh_cmd)

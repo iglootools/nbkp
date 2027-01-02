@@ -162,18 +162,28 @@ reads from a folder waits for the one that fills it.
 
 ### 7. Prepare the folders, and check
 
-nbkp only writes where a small marker file says that it may, so that a drive
-that is not plugged in is never taken for an empty one. Plug the drive in, then:
+nbkp gives each drive and folder an id, in a small marker file, to tell it from
+any other drive, and from the empty folder of a drive that is not plugged in.
+Plug the drive in, then see what nbkp finds:
 
 ```bash
-nbkp syncs init --allow-system-disk laptop           # shows what is missing
-nbkp syncs init --allow-system-disk laptop --apply   # creates it
+nbkp init
+```
+
+The config only has the paths of the volumes, so check that they are the right
+ones, and name them:
+
+```bash
+nbkp init --volume laptop --allow-system-disk laptop
+nbkp init --volume drive --volume nas
+nbkp init --all          # the folder in the bucket
+nbkp lock                # records the ids beside the config, in nbkp.lock
 nbkp preflight check
 ```
 
 `--allow-system-disk laptop` confirms that the documents really are on the
-computer's own disk. The folder in the bucket is marked too. If it has files
-already, nbkp first wants to know that it is the right one
+computer's own disk. If the folder in the bucket has files already, nbkp first
+wants to know that it is the right one
 ([what it asks](../usage.md#mark-the-folders-on-cloud-storage)).
 
 The check signs in to GitHub, the database and the cloud, so a wrong password

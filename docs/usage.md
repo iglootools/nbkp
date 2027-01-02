@@ -69,7 +69,7 @@ Some features are still experimental: before choosing one, look up its level in
   - [Check the drives](#check-the-drives)
   - [Create the drives](#create-the-drives)
   - [Fix the labels of a drive](#fix-the-labels-of-a-drive)
-  - [Prepare the volumes for their syncs](#prepare-the-volumes-for-their-syncs)
+  - [Prepare the drives and folders](#prepare-the-drives-and-folders)
   - [Mount-point models: fstab × crypttab](#mount-point-models-fstab--crypttab)
   - [Worked examples](#worked-examples)
   - [exFAT drives](#exfat-drives)
@@ -96,48 +96,36 @@ See [Installation instructions](./installation.md)
 1. Create `disks.yaml` and `syncs.yaml` in `~/.config/nbkp` (see
    [Example 1](#example-1-home-nas-backup) and the examples after it below, or
    start from a directory in [config-examples/](config-examples/))
-2. Create sentinel files on each volume
-   ([`nbkp syncs init`](#prepare-the-volumes-for-their-syncs) can do it):
 
-For regular destinations (without snapshots):
+2. Prepare the drives and folders, once you have checked that nbkp shows the
+   right ones ([what it does](#prepare-the-drives-and-folders)):
 
-```bash
-# On each volume root (source and destination)
-touch /mnt/data/.nbkp-vol
-touch /mnt/backups/.nbkp-vol
+   ```bash
+   nbkp init          # only shows what it finds, and what is missing
+   nbkp init --all    # gives them an id, and creates what is missing
+   nbkp lock          # records the ids beside the config
+   ```
 
-# On source subdirectories
-touch /mnt/data/photos/.nbkp-src
+   `--all` leaves out what has to be named, such as a volume that only has a
+   `path`, and says with which option.
 
-# On destination subdirectories (or volume root if no subdir)
-mkdir -p /mnt/backups/photos
-touch /mnt/backups/photos/.nbkp-dst
-```
+It creates the folders and the snapshot layout too. Only some snapshots need
+more, on the host of the volume:
 
-For **btrfs snapshot** destinations, create the staging subvolume and snapshots
-directory:
-
-```bash
-sudo btrfs subvolume create /mnt/backups/photos/staging
-sudo mkdir /mnt/backups/photos/snapshots
-sudo chown <user>:<group> /mnt/backups/photos/staging /mnt/backups/photos/snapshots
-```
-
-The btrfs volume must also be mounted with `user_subvol_rm_allowed` for pruning
-to work:
+For **btrfs snapshot** destinations, mount the volume with
+`user_subvol_rm_allowed`, for pruning to work:
 
 ```bash
 sudo mount -o remount,user_subvol_rm_allowed /mnt/backups
 ```
 
-For **ZFS snapshot** destinations, `staging` is a dataset, and `snapshots` a
-link to where ZFS shows its snapshots:
+For **ZFS snapshot** destinations, create `staging`, which is a dataset, before
+you prepare them:
 
 ```bash
 sudo zfs create -o mountpoint=/mnt/backups/photos/staging tank/photos-staging
 sudo chown <user>:<group> /mnt/backups/photos/staging
 sudo zfs allow <user> snapshot,destroy,mount tank/photos-staging
-ln -s staging/.zfs/snapshot /mnt/backups/photos/snapshots
 ```
 
 `<user>` is the one nbkp runs as, on the host that holds the pool. `zfs allow`
@@ -147,26 +135,6 @@ to snapshots: it covers the dataset too.
 
 nbkp does not import pools. While a pool is not imported, its sentinels are
 missing and its syncs are skipped, as for any absent drive.
-
-For **reflink snapshot** destinations (XFS, btrfs, or APFS on a Mac), create
-both directories. They are ordinary ones, and no mount option is needed:
-
-```bash
-mkdir -p /mnt/backups/photos/staging /mnt/backups/photos/snapshots
-```
-
-For **hard-link snapshot** destinations, create the snapshots directory:
-
-```bash
-mkdir -p /mnt/backups/photos/snapshots
-```
-
-**With snapshots of any kind**, also create the `latest` link. Until the first
-backup, it points to `/dev/null`:
-
-```bash
-ln -s /dev/null /mnt/backups/photos/latest
-```
 
 3. Verify everything is healthy:
 
@@ -221,7 +189,7 @@ you do once, with a script that nbkp writes and you read, then run:
 | The script of [`disks fix-script`](#fix-the-labels-of-a-drive) | Yes | It writes to partition tables and LUKS headers |
 | The script of [`disks check-script`](#check-the-drives) | Optional | As root it reads the drives themselves. Otherwise, what the system remembers of them |
 | [`disks status`, `disks add` and `disks detect`](#describe-a-drive-that-is-plugged-in) | No | They only read what the system knows of each disk |
-| [`syncs init`](#prepare-the-volumes-for-their-syncs) | No | But only root creates a ZFS dataset, so it leaves that to you |
+| [`init`](#prepare-the-drives-and-folders) | No | But only root creates a ZFS dataset, so it leaves that to you |
 | `run`, `preflight`, `disks mount` and all the rest | No | polkit lets the backup user mount the drives |
 
 Each script that needs root stops at once without it, before it changes
@@ -239,6 +207,9 @@ anything.
 - **`disks.d/` and `syncs.d/` hold more of each, if you want:** every `.yaml`
   file there adds its entries. Use them to split a long config, or for entries
   that a script generates, so that it never has to edit a file of yours.
+- **`nbkp.lock` has the ids of your drives and folders.**
+  [`nbkp lock`](#prepare-the-drives-and-folders) writes it. Keep it with the
+  others, and do not edit it.
 
 ```text
 ~/.config/nbkp/
@@ -246,6 +217,7 @@ anything.
   disks.d/archive.yaml
   syncs.yaml
   syncs.d/photos.yaml
+  nbkp.lock
 ```
 
 A script that generates such a file should write it under another name first,
@@ -470,8 +442,9 @@ filesystem can do, and what to know first:
    do not run:
 
    ```bash
-   nbkp syncs init -v photos-drive            # shows what is missing
-   nbkp syncs init -v photos-drive --apply    # creates it
+   nbkp init --volume photos-drive --dry-run    # shows what is missing
+   nbkp init --volume photos-drive              # creates it
+   nbkp lock                                    # records the new folder
    ```
 
 4. Check, then back up. `run` takes the snapshots first:
@@ -513,7 +486,7 @@ change from `snapshots` to `in-place-snapshots`, while nbkp does not run:
 1. Move the content of `staging/` to where the folder is to be.
 2. Move `snapshots/` and `latest` to `<directory>/<subdir>/`, to keep the
    versions you have. With btrfs and ZFS, start afresh instead.
-3. Change the config, then run `nbkp syncs init --apply`.
+3. Change the config, then run `nbkp init --all` and `nbkp lock`.
 
 ### Prepare a btrfs or ZFS folder
 
@@ -612,7 +585,7 @@ the volume:
    needs [more, as root](#quick-start):
 
    ```bash
-   nbkp syncs init -v backups --apply
+   nbkp init --volume backups
    ```
 
    For in-place snapshots, the folder itself has to be
@@ -632,8 +605,8 @@ The older versions stay readable in `before-btrfs/snapshots/`. nbkp neither
 lists nor prunes them. Delete `before-btrfs` when you no longer need them.
 
 **From `hard-link` to `reflink`,** nothing has to move, as nbkp prunes both the
-same way. Change `engine`, run `nbkp syncs init --apply`, and fill `staging/`
-from `latest`:
+same way. Change `engine`, run `nbkp init --all`, and fill `staging/` from
+`latest`:
 
 ```bash
 cp -a --reflink=always latest/. staging/    # on Linux
@@ -878,7 +851,7 @@ Set those up on the host itself.
 The folder that the remote stands for must exist, such as the one that an alias
 or a `crypt` remote names. Create it once with `rclone mkdir <remote>:`
 ([why](config-reference.md#servicesslug--rclone)). Then mark the folder that
-each sync writes to, with `nbkp syncs init --apply`
+each sync writes to, with `nbkp init --sync <sync>`
 ([what it asks](#mark-the-folders-on-cloud-storage)).
 
 ### Encrypted copies, with rclone crypt
@@ -917,7 +890,7 @@ remote `my-drive` that works:
        path: ""
    ```
 
-5. Mark the folder as that of the sync: `nbkp syncs init --apply`. With another
+5. Mark the folder as that of the sync: `nbkp init --sync <sync>`. With another
    password later on, nbkp no longer finds its marker and stops, where rclone
    would upload everything once more.
 
@@ -1258,8 +1231,7 @@ to choose. This example creates one:
    nbkp disks umount --volume docs
    ```
 
-[Prepare it for its syncs](#prepare-the-volumes-for-their-syncs) like any other
-volume.
+[Prepare it](#prepare-the-drives-and-folders) like any other volume.
 
 - **Keep a copy of `gocryptfs.conf`** from the encrypted folder, somewhere else.
   It holds the key, itself encrypted with the passphrase. Without that file, the
@@ -1653,7 +1625,7 @@ volumes:
 ```
 
 Every field of `drive` is optional, and each one is an extra safety. Before each
-backup, and before `syncs init` writes anything, nbkp checks all that you give,
+backup, and before `nbkp init` writes anything, nbkp checks all that you give,
 and always the UUID and whether the drive is encrypted. It writes nothing to a
 drive that differs. To check them yourself:
 
@@ -1791,56 +1763,133 @@ headers. Mount an encrypted drive first, as the label of its filesystem is
 inside. Anything else that differs is not a label: either the config or the
 drive is the wrong one, and only you can tell which.
 
-### Prepare the volumes for their syncs
+### Prepare the drives and folders
 
-`syncs init` creates the [sentinels](#quick-start), the folders and the snapshot
-layout that the syncs of `syncs.yaml` need:
+nbkp only uses the drives and folders that you said are the right ones. This
+takes two commands:
+
+- **`nbkp init` gives each one an id,** in a small file, its
+  [sentinel](domain.md#sentinels-presence-is-proven). It also creates the
+  folders and the snapshot layout that the syncs need.
+- **`nbkp lock` records the ids** in
+  [`nbkp.lock`](domain.md#what-nbkp-has-seen-nbkplock), beside the config, with
+  what each destination is a copy of. It never writes to a drive.
 
 ```bash
-nbkp syncs init                     # mounts the drives, and shows what is missing
-nbkp syncs init --apply             # creates it
-nbkp syncs init -v usb --apply      # for one volume
+nbkp init                          # mounts the drives, and only shows what it finds
+nbkp init --volume usb             # a drive, and the folders that syncs use on it
+nbkp init --sync photos-to-usb     # a sync, with its source and destination
+nbkp init --all                    # all that has no id yet
+nbkp lock                          # records what is new
 ```
 
-- **It writes only on the right drive.** The volume has to be the drive that the
-  config describes, or a mounted one. It checks again right before it writes, so
-  a drive that is pulled out meanwhile does not fill the disk below it.
-- **A volume on the disk of the system has to be declared,** with
-  `--allow-system-disk <volume>`. nbkp cannot tell it from a drive that is not
-  mounted.
+Run `init` without an option first, and check that each drive and folder is the
+right one: a sync deletes what its source does not have. With `--dry-run`, the
+others show what they would do.
+
+- **A drive can get its id before any sync uses it,** and without a
+  `syncs.yaml`.
+- **It writes only on the right drive.** With a `mount`, the volume has to be
+  the drive that the config describes. nbkp looks at all of it first, and writes
+  nothing to it when something is not as expected. It checks again right before
+  it writes, so a drive that is pulled out meanwhile does not fill the disk
+  below it.
 - **It never creates a folder to back up,** nor marks an empty one, except where
   another sync is about to fill it.
-- **It never changes nor deletes what is there,** so run it again after adding a
-  sync.
+- **It never changes nor deletes your files,** and never replaces an id. So run
+  both again after adding a sync.
+- **A drive that is away is skipped.** Run both again once it is plugged in. The
+  lock keeps what it has of the others.
+- **Keep `nbkp.lock` with the config,** also in its repository.
+
+#### What has to be named
+
+`--all` is for what nbkp can be sure of. It leaves out the rest, and says what
+to add:
+
+| What is there | What gives it an id |
+|---|---|
+| a volume with a `path` only, as nothing says which drive it is | `--volume` |
+| the same, on the disk of the system. nbkp cannot tell it from a drive that is not mounted | `--volume laptop --allow-system-disk laptop` |
+| a destination that has files already, which the next run may delete | its sync, with `--sync`, or `--allow-existing-files` for all of them |
+| a drive or a folder without an id, and the lock has one for it: it is another one, or its sentinel was deleted | its name, with `--volume`, or for a folder also `--sync` |
+| a sentinel that nbkp does not understand | the same |
+
+To name a drive says nothing of the files on it. So a destination that has files
+needs the name of its sync, or `--allow-existing-files`, also with `--volume`.
+`nbkp run --dry-run` shows what a run would delete there, once the folder has
+its id.
+
+Once a volume has its id, `--all` is enough for what you add to it.
+
+#### When something conflicts with the lock
+
+`nbkp lock` adds what is new. It leaves the rest as it is, says what differs,
+and exits with code 1. `nbkp run` does not read the lock yet, so run `nbkp lock`
+first after you changed a drive or the config:
+
+| What is there | What to do |
+|---|---|
+| a drive or a folder with another id than in the lock | Mount the right drive, or correct the config. If it is meant, `nbkp lock --volume <volume>` or `--sync <sync>` |
+| a destination that would become the copy of something else | Correct the config. If it is meant, `nbkp lock --sync <sync>` |
+| a drive or a folder without an id | [`nbkp init`](#what-has-to-be-named) |
+| another volume or folder of the config, by its id | Correct the config, as two paths may be swapped. If it is a copy of the other one, delete its `.nbkp-*` files. No option accepts it |
+
+For example, to replace a broken drive by a new one, under the same name:
+
+```bash
+nbkp init --volume usb     # the lock has an id for it, and the new drive none
+nbkp lock --volume usb     # usb is that drive from now on
+```
+
+When the drive that was replaced had the originals, its copies would be made to
+match the new one. Put the files back on it first, then accept each of the
+copies too, with `nbkp lock --sync <sync>`.
+
+#### When you rename or remove something
+
+The lock has nothing that the config does not have. So after you rename or
+remove a volume or a sync endpoint, `nbkp lock` stops, until you remove what is
+left over:
+
+```bash
+nbkp lock --prune --dry-run    # shows what is not in the config any more
+nbkp lock --prune              # removes it, and needs no drive
+nbkp lock                      # adds the new name
+```
+
+A folder keeps its id when it is renamed in the config. Renaming a sync changes
+nothing in the lock.
+
+⚠️ **`nbkp lock --reset` starts from an empty lock,** and is for exceptional
+cases, such as a lock that is for another config. It also forgets the drives
+that are away, so nbkp does not notice when another one comes back in their
+place. `--reset --dry-run` shows what it would forget.
 
 #### Mark the folders on cloud storage
 
 An rclone sync only writes to a cloud folder that is marked for it, with a
 `.nbkp-dst` that [names the sync](domain.md#the-folder-of-a-sync-on-a-service).
-`syncs init --apply` marks the folders that are new or empty. The others need
-your word, since a sync deletes what its source does not have:
+`nbkp init` does that too, and `nbkp.lock` does not have them yet. Without an
+option, it shows what each folder has:
 
 | The folder | What marks it |
 |---|---|
-| is new or empty | `--apply` |
-| has files, and no marker | `--apply --adopt-all` for all such folders, or `--apply --adopt <sync>` for one |
-| belongs to a sync that [can share it](domain.md#two-syncs-in-one-folder) | the same: both then have the folder |
-| belongs to another sync, as after you renamed the sync | `--apply --adopt <sync>`, which takes the folder from that one |
-| has a marker that nbkp does not understand | `--apply --adopt <sync>` |
-| has names that rclone cannot decrypt, as with a wrong password | `--apply --adopt <sync>`, once you know that the password is right |
+| is new or empty | `--all`, or `--sync <sync>` |
+| has files, and no marker | `--sync <sync>`, once you know that it is the right one, or `--allow-existing-files` for all of them |
+| belongs to a sync that [can share it](domain.md#two-syncs-in-one-folder) | `--all`, or `--sync <sync>`: both then have the folder |
+| belongs to a sync that the config no longer has, as after you renamed it | `--sync <sync>` |
+| belongs to another sync of the config, which cannot share it | nothing: correct the `path`. If that sync no longer writes there, delete the `.nbkp-dst` in the folder |
+| has a marker that nbkp does not understand | `--sync <sync>` |
+| has names that rclone cannot decrypt, as with a wrong password | `--sync <sync>`, once you know that the password is right |
 
-Run it without `--apply` first. It shows what is in each folder, and
 `nbkp run --dry-run` shows what the sync would delete there:
 
 ```bash
-nbkp syncs init                                # what is in each folder
-nbkp run --dry-run -s photos-to-cloud          # what a run would change there
-nbkp syncs init --apply --adopt photos-to-cloud
+nbkp init                                 # what is in each folder
+nbkp run --dry-run -s photos-to-cloud     # what a run would change there
+nbkp init --sync photos-to-cloud
 ```
-
-**If you used rclone syncs before nbkp had these markers,** they stop until
-their folders are marked. Look at the folders once, then mark them all with
-`nbkp syncs init --apply --adopt-all`.
 
 ### Mount-point models: fstab × crypttab
 
@@ -2034,13 +2083,12 @@ afterwards. This example creates an encrypted one:
 3. **Install the polkit rule again,** as in [Prerequisites](#prerequisites). The
    rule for a host without an image does not allow attaching one.
 
-4. **Mount it and create its sentinel.** udisks names the directory after the
-   `filesystem-label`:
+4. **Give it its id.** nbkp mounts it for that, and creates its sentinel. udisks
+   names the directory after the `filesystem-label`:
 
    ```bash
-   nbkp disks mount --volume docs
-   ssh raspberry-pi4-lan touch /run/media/testuser/docs/.nbkp-vol
-   nbkp disks umount --volume docs
+   nbkp init --volume docs
+   nbkp lock
    ```
 
 What changes from one kind of image to another:
@@ -2321,7 +2369,7 @@ to create one.
 
 4. **Run the setup of the host again** for the first of these volumes:
    [Prerequisites](#prerequisites). udisks leaves VeraCrypt volumes alone until
-   then. Then create the sentinel as for a [disk image](#disk-images).
+   then. Then give it its id as for a [disk image](#disk-images).
 
 What to know:
 
@@ -2491,7 +2539,8 @@ encrypted disk image:
    sh create.sh
    ```
 
-3. **[Set it up](#set-it-up):** store the passphrase, and create the sentinel.
+3. **[Set it up](#set-it-up):** store the passphrase, and give the volume its
+   id.
 
 What to give for each kind of volume:
 
@@ -2693,13 +2742,12 @@ volumes:
    keyring set nbkp docs
    ```
 
-2. **Mount the volume and create its sentinel.** macOS names the directory after
-   the volume:
+2. **Give it its id.** nbkp mounts it for that, and creates its sentinel. macOS
+   names the directory after the volume:
 
    ```bash
-   nbkp disks mount --volume docs
-   touch /Volumes/docs/.nbkp-vol
-   nbkp disks umount --volume docs
+   nbkp init --volume docs
+   nbkp lock
    ```
 
 3. **Check the whole config:** `nbkp preflight check`.

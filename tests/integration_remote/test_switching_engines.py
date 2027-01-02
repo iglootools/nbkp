@@ -24,8 +24,11 @@ from nbkp.config import (
     VolumeInPlaceSnapshotsConfig,
     VolumeSlug,
 )
+from nbkp.identity.init_volumes import init_failed, init_volumes
+from nbkp.identity.look import Surroundings
+from nbkp.identity.scope import scope_of
+from nbkp.lockfile import Lock
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.syncsetup.init import init_failed, init_volumes
 from tests._storage_fixtures import (
     DELETE_BTRFS_TREE_SCRIPT,
     REMOTE_BTRFS_PATH,
@@ -46,13 +49,14 @@ def _run(config: Config, tmp_path: Path, day: int) -> None:
 
 
 def _init(config: Config) -> None:
-    results = init_volumes(
+    around = Surroundings(
         config,
         resolve_all_endpoints(config),
-        [_LAPTOP, _DRIVE],
-        apply=True,
+        scope_of(config, tuple(config.volumes), tuple(config.syncs)),
+        Lock(),
         system_disk=[_LAPTOP],
     )
+    results = init_volumes(around, apply=True)
     assert not init_failed(results), results
 
 

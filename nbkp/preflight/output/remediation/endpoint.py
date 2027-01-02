@@ -67,7 +67,7 @@ def format_source_endpoint_error_fix(
     path = endpoint_path(src_vol, endpoint.subdir)
     match error:
         case SourceEndpointErrorKind.SENTINEL_NOT_FOUND:
-            return sentinel_fix(src_vol, path, SOURCE_SENTINEL, ctx)
+            return sentinel_fix(src_vol, path, ctx)
         case SourceEndpointErrorKind.SENTINEL_UNREADABLE:
             return sentinel_unreadable_fix(src_vol, path, SOURCE_SENTINEL, ctx)
         case SourceEndpointErrorKind.LATEST_SYMLINK_UNREADABLE:
@@ -282,7 +282,7 @@ def _destination_layout_fix(
     latest = f"{path}/{LATEST_LINK}"
     match error:
         case DestinationEndpointErrorKind.SENTINEL_NOT_FOUND:
-            return sentinel_fix(vol, path, DESTINATION_SENTINEL, ctx)
+            return sentinel_fix(vol, path, ctx)
         case DestinationEndpointErrorKind.SENTINEL_UNREADABLE:
             return sentinel_unreadable_fix(vol, path, DESTINATION_SENTINEL, ctx)
         case DestinationEndpointErrorKind.NOT_WRITABLE:

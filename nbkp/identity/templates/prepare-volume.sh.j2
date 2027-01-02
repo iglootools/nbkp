@@ -1,0 +1,125 @@
+set -u
+apply=${{ "yes" if apply else "no" }}
+<% include "where.sh.j2" %>
+
+# Create something unless it is there. Its path, then the command that makes it.
+make() {
+    path=$1
+    shift
+    if [ -e "$path" ] || [ -L "$path" ]; then
+        say there
+    elif [ "$apply" = no ]; then
+        say missing
+    elif error=$("$@" 2>&1 >/dev/null); then
+        say created
+    else
+        say failed "$error"
+    fi
+}
+
+# What a folder can hold and be empty all the same.
+not_content='^(\.nbkp-.*|lost\+found|\.DS_Store)?$'
+
+# The number of the step, what became of it, and the error, on one line.
+say() { printf '%s %s %s\n' "$step" "$1" "$(printf '%s' "${2-}" | tr '\n' ' ')"; }
+
+# What a marker says, in ASCII, and no more than one can hold.
+show() {
+    LC_ALL=C tr -cd '\11\12\40-\176' <"$1" | head -c 4096 \
+        | while IFS= read -r line || [ -n "$line" ]; do say content "$line"; done
+}
+
+# Written beside it first, so that a marker is never half there.
+write() {
+    rm -f "$1.new" && (set -C; printf '%s\n' "$2" >"$1.new") && mv -f "$1.new" "$1"
+}
+
+# The path of a marker, and what it is to say when it has to be written.
+marker() {
+    if [ -L "$1" ] || { [ -e "$1" ] && [ ! -f "$1" ]; }; then
+        say failed "it is not a file"
+    elif [ "$apply" = yes ]; then
+        if [ -e "$1" ]; then outcome=updated; else outcome=created; fi
+        if error=$(write "$1" "$2" 2>&1); then say "$outcome"; else say failed "$error"; fi
+    elif [ ! -e "$1" ]; then
+        say missing
+    elif [ ! -r "$1" ]; then
+        say failed "it cannot be read"
+    else
+        show "$1"
+        say there
+    fi
+}
+
+# The first files of a folder, less what nbkp makes: those that a sync would delete.
+# In ASCII, as a name can be anything.
+holds() {
+    ls -A "$1/" 2>/dev/null | grep -vE "$not_content" | while IFS= read -r name; do
+        case $name in
+            latest)
+                [ "$(readlink "$1/$name")" = ${{ no_snapshot }} ] && continue ;;
+            staging | snapshots)
+                [ -z "$(ls -A "$1/$name/" 2>/dev/null)" ] && continue ;;
+        esac
+        say holds "$(printf '%s' "$name" | LC_ALL=C tr -c '\40-\176' '?')"
+    done | head -n ${{ names_shown }}
+}
+
+# The folder that a sync writes to, then as for any marker.
+destination_marker() {
+    folder=$1
+    shift
+    if [ "$apply" = no ] && ! grep -q '^id: ' "$1" 2>/dev/null; then holds "$folder"; fi
+    marker "$@"
+}
+
+link() { make "$1" ln -s "$2" "$1"; }
+new_subvolume() { mkdir -p "$(dirname "$1")" && btrfs subvolume create "$1"; }
+subvolume() { make "$1" new_subvolume "$1"; }
+dataset() { if [ -d "$1" ]; then say there; else say needs_root; fi; }
+
+# The next sync deletes every snapshot that is newer than the latest one, as what is
+# left of a failed run. So never say that there is none next to some.
+latest() {
+    if [ -e "$1" ] || [ -L "$1" ] || [ ! -d "$3" ]; then
+        link "$1" "$2"
+    elif ! held=$(ls -A "$3/" 2>&1); then
+        say failed "$held"
+    elif echo "$held" | grep -qvE "$not_content"; then
+        say has_snapshots
+    else
+        link "$1" "$2"
+    fi
+}
+
+folder() {
+    if [ -e "$1" ] && [ ! -d "$1" ]; then
+        say failed "it is not a folder"
+    else
+        make "$1" mkdir -p "$1"
+    fi
+}
+
+# The marker of a folder to back up: the folder, then as for any other.
+source_marker() {
+    folder=$1
+    shift
+    if [ -e "$1" ]; then
+        marker "$@"
+    elif [ ! -d "$folder" ]; then
+        say no_folder
+    elif ! held=$(ls -A "$folder" 2>&1); then
+        say failed "$held"
+    elif ! echo "$held" | grep -qvE "$not_content"; then
+        say empty
+    else
+        marker "$@"
+    fi
+}
+
+cd -- ${{ path | quote }} || exit ${{ wrong_place }}
+[ "$(where .)" = ${{ location | quote }} ] || exit ${{ wrong_place }}
+<% for step in steps %>
+step=${{ loop.index0 }}
+${{ step.command | map("quote") | join(" ") }}
+<% endfor %>

@@ -58,6 +58,12 @@ from nbkp.disks import (
     mount_phase,
     umount_volumes,
 )
+from nbkp.identity.folders import (
+    Acknowledged,
+    FolderInitKind,
+    init_folders,
+)
+from nbkp.identity.scope import scope_of
 from nbkp.kebab import kebab
 from nbkp.policy import Severity
 from nbkp.preflight import probe_filesystem_type, probe_reflink_support
@@ -78,12 +84,6 @@ from nbkp.sync.testkit.seed import (
     build_local_chain_config,
     create_seed_sentinels,
     seed_volume,
-)
-from nbkp.syncsetup.folders import (
-    Adoption,
-    FolderInitKind,
-    init_folders,
-    syncs_to_mark,
 )
 
 # The 'docker' extra is optional; seed_demo(docker=True) reports it through
@@ -881,9 +881,9 @@ def mark_cloud_folders(config: Config, resolved: ResolvedEndpoints) -> None:
     folders = init_folders(
         config,
         resolved,
-        syncs_to_mark(config, config.volumes),
+        scope_of(config).exports,
         apply=True,
-        adoption=Adoption(),
+        acknowledged=Acknowledged(),
         credential_fn=no_credential_fn,
     )
     left = next((f for f in folders if f.kind is not FolderInitKind.MARKED), None)

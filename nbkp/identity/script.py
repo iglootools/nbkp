@@ -1,14 +1,15 @@
 """
 The shell script that prepares a volume, on the host of the volume.
 
-The same script says what is missing and, when told to apply, creates it, so that what
-was shown is what is done. It enters the volume before anything else, checks where that
-is, and then only uses paths relative to it: a drive that goes away meanwhile takes the
-script with it, and nothing is written where it was mounted.
+The same script says what is there and, when told to apply, creates what is missing and
+writes the markers it is given, so that what was shown is what is done. It enters the
+volume before anything else, checks where that is, and then only uses paths relative to
+it: a drive that goes away meanwhile takes the script with it, and nothing is written
+where it was mounted.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum, auto
 
 from nbkp.config import SnapshotMode, SyncEndpoint
@@ -26,6 +27,10 @@ from nbkp.snapshotengine.common import zfs_snapshots_target
 
 WRONG_PLACE_EXIT = 4
 """Exit status when the volume is not where it was a moment ago."""
+
+
+NAMES_SHOWN = 5
+"""How many files of a destination are named: enough to tell which folder it is."""
 
 
 class StepKind(StrEnum):
@@ -47,6 +52,9 @@ class StepOutcome(StrEnum):
     MISSING = auto()
     """It would be created."""
     CREATED = auto()
+    STALE = auto()
+    """It is there, and would be written again."""
+    UPDATED = auto()
     NO_FOLDER = auto()
     """The folder to back up does not exist, and nbkp does not make one up."""
     EMPTY = auto()
@@ -68,20 +76,34 @@ class Step:
     command: tuple[str, ...]
     """The function of the script that sees to it, with its arguments."""
 
+    @property
+    def is_marker(self) -> bool:
+        """Return whether it is a sentinel, which says something."""
+        return self.kind in _MARKERS
+
+    def saying(self, text: str) -> Step:
+        """Return the step that writes *text* to this marker."""
+        return replace(self, command=(*self.command, text))
+
+
+_MARKERS = frozenset(
+    {StepKind.VOLUME_MARKER, StepKind.SOURCE_MARKER, StepKind.DESTINATION_MARKER},
+)
+
 
 def volume_step() -> Step:
     """Return the step for the marker of the volume."""
     return Step(
         StepKind.VOLUME_MARKER,
         VOLUME_SENTINEL,
-        ("file", f"./{VOLUME_SENTINEL}"),
+        ("marker", f"./{VOLUME_SENTINEL}"),
     )
 
 
 def source_steps(folder: str) -> list[Step]:
     """Return the step for a folder that is read, and must hold something."""
     path = _join(folder, SOURCE_SENTINEL)
-    marker = ("source_file", f"./{folder}", f"./{path}")
+    marker = ("source_marker", f"./{folder}", f"./{path}")
     return [Step(StepKind.SOURCE_MARKER, path, marker)]
 
 
@@ -89,12 +111,14 @@ def destination_steps(
     endpoint: SyncEndpoint,
     *,
     is_source: bool,
+    keeps_files: bool = False,
     captured_by: SnapshotMode = "none",
 ) -> list[Step]:
     """
     Return the steps for the folder of *endpoint*, which is written.
 
     When a sync also reads it (*is_source*), it may be empty: another sync fills it.
+    With *keeps_files*, its syncs delete nothing there, so what it has is not looked at.
     *captured_by* is the engine of its in-place snapshots, which says what it has to be.
     """
     folder = endpoint.subdir or "."
@@ -103,6 +127,7 @@ def destination_steps(
         path = _join(folder, name)
         return Step(kind, path, (function, f"./{path}", *args))
 
+    marker = _join(folder, DESTINATION_SENTINEL)
     latest = step(
         StepKind.LATEST,
         LATEST_LINK,
@@ -141,9 +166,19 @@ def destination_steps(
         ),
         *(staging if endpoint.has_staging else []),
         *layout,
-        *([step(StepKind.SOURCE_MARKER, SOURCE_SENTINEL, "file")] if is_source else []),
+        *(
+            [step(StepKind.SOURCE_MARKER, SOURCE_SENTINEL, "marker")]
+            if is_source
+            else []
+        ),
         # Last: it says that all the rest is there.
-        step(StepKind.DESTINATION_MARKER, DESTINATION_SENTINEL, "file"),
+        Step(
+            StepKind.DESTINATION_MARKER,
+            marker,
+            ("marker", f"./{marker}")
+            if keeps_files
+            else ("destination_marker", f"./{folder}", f"./{marker}"),
+        ),
     ]
 
 
@@ -156,11 +191,11 @@ def locate_script() -> str:
     Return the script to run as ``sh -c SCRIPT sh <path>`` before the other one.
 
     It prints the real path of the volume, where that, the system and the home directory
-    are, and whether the volume has its marker. It exits with status 3 when there is no
-    such directory.
+    are, and whether the marker of the volume has an id. It exits with status 3 when
+    there is no such directory.
     """
     return render(
-        "nbkp.syncsetup",
+        "nbkp.identity",
         "locate-volume.sh.j2",
         volume_marker=VOLUME_SENTINEL,
     )
@@ -180,11 +215,13 @@ def generate_script(
     does nothing and exits with :data:`WRONG_PLACE_EXIT`.
     """
     return render(
-        "nbkp.syncsetup",
-        "init-volume.sh.j2",
+        "nbkp.identity",
+        "prepare-volume.sh.j2",
         path=path,
         location=location,
         steps=steps,
         apply=apply,
         wrong_place=WRONG_PLACE_EXIT,
+        no_snapshot=DEVNULL_TARGET,
+        names_shown=NAMES_SHOWN,
     )

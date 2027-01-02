@@ -98,7 +98,7 @@ def test_each_command_is_there_once_and_the_host_comes_first() -> None:
 
     commands = [shortcut.command for shortcut in shortcuts_for(issues, _context())]
 
-    assert commands == [_SET_UP_NAS, "nbkp syncs init -v backups --apply -l home"]
+    assert commands == [_SET_UP_NAS, "nbkp init --volume backups -l home"]
 
 
 @pytest.mark.parametrize(
@@ -125,7 +125,7 @@ _UPLOAD = RcloneSyncConfig(slug="upload", destination="cloud", source="to", path
     [
         (
             RefusalKind.SENTINEL_MISSING,
-            ["nbkp syncs init -v backups --apply -l home"],
+            ["nbkp init --sync upload --dry-run -l home"],
         ),
         (RefusalKind.SENTINEL_OF_ANOTHER_SYNC, []),
         (RefusalKind.SENTINEL_SHARED_UNSAFELY, []),

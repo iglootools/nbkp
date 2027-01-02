@@ -66,7 +66,7 @@ def not_set_up_fix(endpoint: SyncEndpoint, ctx: TroubleshootContext) -> Lines:
             " run. Have nbkp prepare it:",
         ),
         format_command(
-            ctx.invocation.command("syncs", "init", "-v", vol.slug, "--apply"),
+            ctx.invocation.command("init", "--volume", vol.slug),
             STEP,
         ),
     ]

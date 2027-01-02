@@ -275,14 +275,17 @@ C are cancelled and D still runs.
 
 ### Sentinels: Presence Is Proven
 
-Every location involved in a sync must carry a marker file, created once by the
-operator:
+Every location involved in a sync must carry a marker file. `nbkp init` creates
+it, once a person said that the location is the right one:
 
 | Sentinel | Where | Proves |
 |---|---|---|
 | `.nbkp-vol` | Volume root | The volume is mounted and is the expected one |
 | `.nbkp-src` | Source endpoint directory | This directory is meant to be backed up |
 | `.nbkp-dst` | Destination endpoint directory | This directory is meant to receive a backup |
+
+Each sentinel holds the **id** of its location, a random UUID that no other one
+has. It says nothing else, and never changes.
 
 A sync is **active** only when all four sentinels it needs are present
 (`.nbkp-vol` on both volumes, `.nbkp-src` on the source, `.nbkp-dst` on the
@@ -295,6 +298,44 @@ The split between volume and endpoint sentinels separates two questions:
 *did someone intend this directory to take part in a backup, in this role?*
 (`.nbkp-src` / `.nbkp-dst`). A dual-role directory — a relay — carries both
 endpoint sentinels.
+
+#### What nbkp Has Seen: nbkp.lock
+
+`nbkp.lock` is beside the config. It has the id of each volume and sync
+endpoint, by its name in the config, and for each destination the ids of what it
+is a copy of:
+
+```yaml
+version: 1
+volumes:
+  usb:
+    id: 3b0c8f4e-6a57-4d0e-9a3f-1f2d5c7b8e90
+sync-endpoints:
+  photos:
+    id: 7f3a1b2c-5d4e-4f60-9a8b-0c1d2e3f4a5b
+  photos-on-usb:
+    id: 9d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6
+    sources:
+      - 7f3a1b2c-5d4e-4f60-9a8b-0c1d2e3f4a5b # photos
+```
+
+An id alone only says that two locations differ. With the one that a name had,
+nbkp knows which of them is the right one: another drive at a known path is not
+new, it is wrong. And a destination that gets another source would lose the
+backup that it holds.
+
+- **What is new is added,** as nothing says that it is wrong: its id was given
+  on purpose.
+- **What differs is a conflict.** The lock keeps what it has, until a person
+  [accepts the change by its name](usage.md#when-something-conflicts-with-the-lock).
+- **The lock has nothing that the config does not have.** After a rename,
+  `nbkp lock --prune` removes what is left over.
+
+Only `nbkp lock` writes the file. Keep it with the config, also in its
+repository: a new computer then knows the drives too. Without it, nothing can be
+compared, and the next one is filled with the locations as they are.
+[How nbkp tells drives and folders apart](internals.md#how-nbkp-tells-drives-and-folders-apart)
+has all the cases.
 
 #### The Folder of a Sync on a Service
 
@@ -321,7 +362,7 @@ is a new folder, and that of another sync is a folder like any other.
 
 It is broken, and not inactive, because the service did answer: nothing will
 change by waiting. The other syncs still run. A run never creates the sentinel,
-only `syncs init` does.
+only `init` does.
 
 The name is the identity of the sync, so a sync that is renamed has to be given
 its folder again. The sentinel does not say what the sync copies: a wrong
@@ -665,8 +706,10 @@ The same model drives the other commands, each acting on part of it:
 - `disks compact`: disk images, made smaller once files in them are deleted
 - `credentials keyring-status`: the passphrases and credentials, and whether the
   keyring has them
-- `syncs init`: the sentinels and the snapshot layout that the syncs need, also
-  on cloud storage
+- `init`: an id for each drive and folder, in its sentinel, and the snapshot
+  layout that the syncs need, also on cloud storage
+- `lock`: which drives and folders the names of the config had, and what each
+  destination is a copy of
 - `disks mount` / `umount`: the mount lifecycle
 - `snapshots create`: in-place snapshots, without a backup
 - `snapshots show` / `prune`: snapshot history
