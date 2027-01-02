@@ -352,7 +352,36 @@ def test_retention_rules_are_those_of_restic() -> None:
     assert retention.rules == rules
 
 
-@pytest.mark.parametrize("rules", [{"quarterly": 4}, {"within": "2w"}, {"last": 0}])
+@pytest.mark.parametrize(
+    ("rules", "problem"),
+    [
+        (
+            {"quarterly": 4, "last": 1},
+            (
+                ConfigValidationErrorKind.RETENTION_RULE_OF_ANOTHER_TOOL,
+                (
+                    "'quarterly' is not a rule that this tool has. Its rules are"
+                    " within, last, hourly, daily, weekly, monthly, yearly"
+                ),
+            ),
+        ),
+        (
+            {"within": "2w"},
+            (
+                ConfigValidationErrorKind.RESTIC_WITHIN_IN_WEEKS,
+                "restic does not count 'within' in weeks: give '14d' rather than '2w'",
+            ),
+        ),
+    ],
+)
+def test_the_error_says_what_restic_has_instead(
+    rules: dict[str, Any],
+    problem: tuple[ConfigValidationErrorKind, str],
+) -> None:
+    assert _problem(_raw({"retention-rules": rules})) == problem
+
+
+@pytest.mark.parametrize("rules", [{"decennial": 4}, {"within": "2 days"}, {"last": 0}])
 def test_what_restic_cannot_keep_is_refused(rules: dict[str, Any]) -> None:
     with pytest.raises(pydantic.ValidationError):
         Config.model_validate(_raw({"retention-rules": rules}))

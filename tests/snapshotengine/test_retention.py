@@ -75,7 +75,7 @@ class TestSelectKept:
             ),
         ],
     )
-    def test_a_period_keeps_its_first(
+    def test_a_period_keeps_its_last(
         self,
         retention_rules: RetentionConfig,
         older: str,
@@ -83,7 +83,7 @@ class TestSelectKept:
         next_period: str,
     ) -> None:
         snapshots = _snapshots(older, newer, next_period)
-        assert _kept(snapshots, retention_rules) == [older, next_period]
+        assert _kept(snapshots, retention_rules) == [newer, next_period]
 
     def test_periods_beyond_the_count_are_not_kept(self) -> None:
         snapshots = _snapshots(
@@ -114,7 +114,6 @@ class TestSelectKept:
         )
         assert _kept(snapshots, RetentionConfig(last=2, yearly=2)) == [
             "2025-12-31T10:00",
-            "2026-01-10T10:00",
             "2026-01-20T10:00",
             "2026-01-21T10:00",
         ]
@@ -122,7 +121,7 @@ class TestSelectKept:
     def test_both_name_forms_are_in_the_same_period(self) -> None:
         linux = Snapshot.from_name("2026-01-01T10:15:00.000Z")
         macos = Snapshot.from_name("2026-01-01T10-30-00.000Z")
-        assert select_kept([linux, macos], RetentionConfig(hourly=5)) == {linux}
+        assert select_kept([linux, macos], RetentionConfig(hourly=1)) == {macos}
 
     def test_all_keeps_one_of_every_period(self) -> None:
         snapshots = _snapshots(
@@ -133,8 +132,29 @@ class TestSelectKept:
             ),
         )
         assert _kept(snapshots, RetentionConfig(yearly="all")) == [
-            f"{year}-01-15T10:00" for year in range(2010, 2027)
+            # And the oldest one.
+            "2010-01-15T10:00",
+            *(f"{year}-02-15T10:00" for year in range(2010, 2027)),
         ]
+
+    @pytest.mark.parametrize(
+        ("retention_rules", "kept"),
+        [
+            (RetentionConfig(monthly=3), ["01-20", "02-25", "03-09"]),
+            (RetentionConfig(monthly=5), ["01-03", "01-20", "02-25", "03-09"]),
+            (RetentionConfig(yearly=1), ["03-09"]),
+            (RetentionConfig(yearly=2), ["01-03", "03-09"]),
+        ],
+    )
+    def test_the_oldest_is_kept_until_a_rule_has_its_number(
+        self,
+        retention_rules: RetentionConfig,
+        kept: list[str],
+    ) -> None:
+        """What restic 0.20.0 and Borg 2.0.0b25 kept of the same backups."""
+        days = ("01-03", "01-20", "02-10", "02-25", "03-05", "03-09")
+        snapshots = _snapshots(*(f"2026-{day}T12:00" for day in days))
+        assert _kept(snapshots, retention_rules) == [f"2026-{d}T12:00" for d in kept]
 
     @pytest.mark.parametrize("within", ["48h", "2d"])
     def test_within_counts_from_the_newest_snapshot(self, within: str) -> None:
@@ -150,6 +170,27 @@ class TestSelectKept:
             "2020-01-01T10:01",
             "2020-01-03T10:00",
         ]
+
+    @pytest.mark.parametrize(
+        ("within", "newest", "start"),
+        [
+            ("1m", "2026-03-15T10:00", "2026-02-15T10:00"),
+            ("1m", "2026-03-31T10:00", "2026-02-28T10:00"),
+            ("3m", "2026-01-31T10:00", "2025-10-31T10:00"),
+            ("1y", "2024-02-29T10:00", "2023-02-28T10:00"),
+            ("99999y", "2026-01-01T00:00", "0001-01-01T00:00"),
+        ],
+    )
+    def test_months_and_years_are_those_of_the_calendar(
+        self,
+        within: str,
+        newest: str,
+        start: str,
+    ) -> None:
+        duration = RetentionConfig(within=within).within_duration
+        assert duration is not None
+        moments = _snapshots(newest, start)
+        assert duration.before(moments[0].timestamp) == moments[1].timestamp
 
     def test_within_of_no_snapshot(self) -> None:
         assert select_kept([], RetentionConfig(within="1w")) == frozenset()
@@ -182,7 +223,7 @@ class TestPruningAfterEachRun:
 
         assert set(history) == select_kept(every_day, retention_rules)
         assert len(history) <= 3 + 4 + 6 + 4 + 3
-        assert history[0].name.startswith("2024-01-01")
+        assert history[0].name.startswith("2024-12-31")
 
 
 def test_every_kind_of_rule_is_displayed() -> None:

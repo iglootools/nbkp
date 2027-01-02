@@ -226,6 +226,10 @@ sync-endpoints:
         yearly: all
 ```
 
+- **Each rule keeps the last snapshot of its periods.** That of today or of this month
+  is replaced at each run, until the day or the month is over.
+- **Until a rule has as many as it says, it also keeps the oldest one.** So `yearly: 5`
+  reaches back to the first snapshot for the first years.
 - **A snapshot is kept when any rule keeps it,** and deleted otherwise
   [after each run](internals.md#snapshot-lifecycle). The latest one is always kept.
 - **`all` has no end:** `yearly: all` keeps one snapshot of each year forever.
@@ -709,10 +713,19 @@ sees:
 - the address itself: the names of the bucket and of the folder"""  # noqa: E501 -- a link cannot wrap
 
 _RESTIC_RETENTION_NOTES = """\
-These are the `--keep-*` options of
-[`restic forget`](https://restic.readthedocs.io/en/stable/060_forget.html). A snapshot
-is kept when one rule keeps it. Unlike the `retention-rules` of a sync endpoint, each
-keeps the **last** snapshot of a period, and there is no `quarterly`."""
+restic applies these rules, and not nbkp: each is the `--keep-*` option with its name of
+[`restic forget`](https://restic.readthedocs.io/en/stable/060_forget.html). Only the
+snapshots that this sync made count. At least one rule is needed:
+
+- **A snapshot is kept when any rule keeps it.** `{last: 3, daily: 7}` keeps 7 snapshots
+  when there is one a day, as the 3 newest count as days too.
+- **Each rule keeps the last snapshot of its periods,** and only periods that have one
+  count.
+- **Until a rule has as many as it says, it also keeps the oldest one.**
+- **`within` counts from the latest snapshot,** not from now. It does not take weeks:
+  give `14d` for two.
+- **Periods are in the time zone of the host** that made the snapshot.
+- **There is no `quarterly`.**"""
 
 _RESTIC_SYNC_NOTES = """\
 A restic sync has `type: restic`. It adds a snapshot of an endpoint to an encrypted

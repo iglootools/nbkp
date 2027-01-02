@@ -932,7 +932,7 @@ class TestGeneratedScriptExecution:
         assert newer in names
         assert len(names) == 2
 
-    def test_prune_keeps_the_first_snapshot_of_each_period(
+    def test_prune_keeps_the_last_snapshot_of_each_period(
         self,
         tmp_path: Path,
     ) -> None:
@@ -957,7 +957,7 @@ class TestGeneratedScriptExecution:
 
         assert result.returncode == 0, result.stderr
         [*older, new] = _snapshot_names(tmp_path)
-        assert older == [names[1], names[3]]
+        assert older == names[2:]
         assert latest.readlink() == Path(SNAPSHOTS_DIR) / new
 
     def test_refuses_snapshot_not_after_latest(self, tmp_path: Path) -> None:

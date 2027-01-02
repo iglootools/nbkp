@@ -255,16 +255,18 @@ demand.
   cannot be read, pruning stops with an error rather than lose that protection.
 - **Each rule of `retention-rules` chooses on its own,** and a snapshot stays
   when one of them chose it. `last` takes the newest snapshots. The others take
-  the first one of each hour, day, week, month, quarter or year, for as many of
+  the last one of each hour, day, week, month, quarter or year, for as many of
   these as the rule says, or for `all` of them. `within` takes every snapshot of
   a duration.
-- **The first of a period, not the newest,** as btrbk and Snapper do. The choice
-  is then final as soon as the snapshot exists. The newest one of a month would
-  change with each run until the month is over, and the history would reach less
-  far back: `yearly: 2` would hold little more than the current year each
-  January.
+- **The last of a period,** so the one of March has the files as they were at
+  its end. The one of the current period changes with each run until the period
+  is over.
+- **The oldest snapshot too, until a rule has as many as it says.** Otherwise
+  `monthly: 12` would hold a single snapshot for the first month.
 - **`within` counts back from the latest snapshot,** not from now. On a drive
-  that was away for longer, every snapshot would otherwise be too old.
+  that was away for longer, every snapshot would otherwise be too old. Its
+  months and years are those of the calendar: a month before March 31 is the
+  last day of February.
 - **Periods without a snapshot do not count.** Counted from today, the months
   that a drive spent unplugged would push out the history it holds, on the first
   run after it is back.
@@ -2827,9 +2829,11 @@ wrong password. Why nbkp runs restic itself is in
 [ADR-007](architecture-decision-record.md#adr-007--run-restic-itself-and-not-a-wrapper-around-it).
 
 - **restic has the history.** nbkp takes no snapshot of the repository and
-  prunes none. `retention-rules` looks like that of a sync endpoint, but restic
-  applies it, and keeps the last snapshot of a period where nbkp keeps the
-  first. Its rules are a model of their own for that reason.
+  prunes none.
+- **The `retention-rules` of each tool are a model of their own,** without a
+  base that they share. The tool applies them, and the same name does not mean
+  the same in all of them. So a model has the rules of its tool only, the config
+  reference says what each does there, and nbkp does not try to make them alike.
 - **The sync finds its snapshots by a tag and a host,** `nbkp:<slug>` and the
   slug of the volume. It forgets no others, so a repository can be shared. The
   name of the machine is not used, as that of a laptop changes with the network.

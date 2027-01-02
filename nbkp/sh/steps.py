@@ -541,9 +541,15 @@ def _delete_snapshot_cmds(spec: SyncSpec) -> list[str]:
 def format_rules(retention_rules: RetentionConfig) -> str:
     """Return what ``nbkp_prunable_snapshots`` reads, e.g. ``within=3600 last=4``."""
     duration = retention_rules.within_duration
+    if duration is None:
+        within = ()
+    elif duration.months:
+        within = (f"within-months={duration.months}",)
+    else:
+        within = (f"within={int(duration.time.total_seconds())}",)
     return " ".join(
         (
-            *(() if duration is None else (f"within={int(duration.total_seconds())}",)),
+            *within,
             *(f"{rule}={count}" for rule, count in retention_rules.rules.items()),
         ),
     )

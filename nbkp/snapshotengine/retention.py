@@ -6,10 +6,8 @@ The script that ``nbkp sh`` generates makes the same choice in awk: see
 """
 
 from collections.abc import Callable, Hashable, Iterable, Mapping
-from datetime import timedelta
-from itertools import islice
 
-from nbkp.config import PeriodCount, RetentionConfig, RetentionRule
+from nbkp.config import CalendarDuration, PeriodCount, RetentionConfig, RetentionRule
 from nbkp.fsprotocol import Snapshot
 
 _PERIODS: Mapping[RetentionRule, Callable[[Snapshot], Hashable]] = {
@@ -32,7 +30,7 @@ def select_kept(
     """
     Return those of *snapshots* that a rule of *retention_rules* keeps.
 
-    A rule keeps the first snapshot of each of the last periods that have one, in UTC.
+    A rule keeps the last snapshot of each of the last periods that have one, in UTC.
     Periods without any do not count, so a drive that was away for a year loses nothing
     when it comes back.
     """
@@ -40,13 +38,13 @@ def select_kept(
     return frozenset(
         snapshot
         for rule, count in retention_rules.rules.items()
-        for snapshot in _first_of_each_period(oldest_first, _PERIODS[rule], count)
+        for snapshot in _last_of_each_period(oldest_first, _PERIODS[rule], count)
     ) | frozenset(_within(oldest_first, retention_rules.within_duration))
 
 
 def _within(
     oldest_first: list[Snapshot],
-    duration: timedelta | None,
+    duration: CalendarDuration | None,
 ) -> Iterable[Snapshot]:
     """
     Return the snapshots at most *duration* older than the newest one.
@@ -56,18 +54,24 @@ def _within(
     if duration is None or not oldest_first:
         return ()
     else:
-        since = oldest_first[-1].timestamp - duration
+        since = duration.before(oldest_first[-1].timestamp)
         return (s for s in oldest_first if s.timestamp >= since)
 
 
-def _first_of_each_period(
+def _last_of_each_period(
     oldest_first: list[Snapshot],
     period_of: Callable[[Snapshot], Hashable],
     count: PeriodCount,
 ) -> Iterable[Snapshot]:
-    """Return the first snapshot of each of the last *count* periods, or of all."""
-    first = {period_of(s): s for s in reversed(oldest_first)}
-    return islice(
-        sorted(first.values(), key=lambda s: s.timestamp, reverse=True),
-        None if count == "all" else count,
-    )
+    """
+    Return the last snapshot of each of the last *count* periods, or of all.
+
+    And the oldest one of all while there are fewer periods. Otherwise a rule would
+    hold a single snapshot until its first period is over.
+    """
+    last = {period_of(s): s for s in oldest_first}
+    newest_first = sorted(last.values(), key=lambda s: s.timestamp, reverse=True)
+    if count == "all" or len(newest_first) < count:
+        return (*newest_first, *oldest_first[:1])
+    else:
+        return newest_first[:count]
