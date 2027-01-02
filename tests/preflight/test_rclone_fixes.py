@@ -95,22 +95,22 @@ def test_a_missing_folder_is_to_be_found_again_or_created() -> None:
         (
             RefusalKind.SENTINEL_MISSING,
             "photos: has no .nbkp-dst",
-            "nbkp syncs init -v v",
+            "nbkp init --sync s --dry-run",
         ),
         (
             RefusalKind.SENTINEL_UNREADABLE,
             "photos: has a .nbkp-dst that nbkp does not understand",
-            "nbkp syncs init -v v --adopt s --apply",
+            "nbkp init --sync s",
         ),
         (
             RefusalKind.SENTINEL_OF_ANOTHER_SYNC,
             "photos: belongs to other",
-            "nbkp syncs init -v v --adopt s --apply",
+            "nbkp init --sync s",
         ),
         (
             RefusalKind.SENTINEL_SHARED_UNSAFELY,
             "photos: also belongs to other, and other is no sync of this config",
-            "nbkp syncs init -v v --adopt s --apply",
+            "nbkp init --sync s",
         ),
         (
             RefusalKind.SENTINEL_SHARED_UNSAFELY,

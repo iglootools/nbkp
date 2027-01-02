@@ -1,0 +1,298 @@
+"""
+What becomes of ``nbkp.lock``, from what was found on the drives and the config.
+
+Only ids and sources decide: never what the files of a folder are.
+"""
+
+from collections.abc import Collection, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from enum import StrEnum, auto
+from uuid import UUID
+
+from nbkp.config import Config, SyncEndpointSlug, SyncSlug, VolumeSlug
+from nbkp.identity.look import PlaceLook, VolumeLook
+from nbkp.identity.places import PlaceStatus
+from nbkp.identity.scope import Scope
+from nbkp.lockfile import Lock
+
+
+class SourcesStatus(StrEnum):
+    """What the sources of a destination are, next to those that the lock has."""
+
+    SAME = auto()
+    MORE = auto()
+    """Another one joined them."""
+    LEFT_OVER = auto()
+    """One of them has no sync any more, and the others still do."""
+    REPLACED = auto()
+    """One of them has no sync any more, and there is another one."""
+
+
+def compare_sources(
+    locked: Collection[UUID],
+    current: Collection[UUID],
+    *,
+    has_unknown: bool = False,
+) -> SourcesStatus:
+    """
+    Return what the *current* sources of a destination are next to the *locked* ones.
+
+    *has_unknown* says that there is another one, whose id is not known.
+    """
+    gone, more = set(locked) - set(current), set(current) - set(locked)
+    if not current and not has_unknown:
+        # Without a sync, the folder is still the copy of what it was.
+        return SourcesStatus.SAME
+    elif not gone:
+        return SourcesStatus.MORE if more else SourcesStatus.SAME
+    else:
+        # Something may have taken the place of the one that is gone.
+        is_replaced = bool(more) or has_unknown
+        return SourcesStatus.REPLACED if is_replaced else SourcesStatus.LEFT_OVER
+
+
+@dataclass(frozen=True)
+class ConfigSources:
+    """What the syncs of the config copy to one destination."""
+
+    syncs: tuple[SyncSlug, ...] = ()
+    ids: frozenset[UUID] = frozenset()
+    has_unknown: bool = False
+    """Whether one of them has no id in the lock, such as a drive that is away."""
+
+
+def sources_of(
+    config: Config,
+    lock: Lock,
+) -> dict[SyncEndpointSlug, ConfigSources]:
+    """Return the sources of each destination, also of the syncs that are disabled."""
+    sources: dict[SyncEndpointSlug, ConfigSources] = {}
+    for sync in config.syncs.values():
+        destination, source = config.destination_slug(sync), config.source_slug(sync)
+        if destination is None:
+            continue
+        before = sources.get(destination, ConfigSources())
+        place = lock.sync_endpoints.get(source) if source is not None else None
+        sources[destination] = ConfigSources(
+            (*before.syncs, sync.slug),
+            before.ids | ({place.id} if place is not None else set()),
+            before.has_unknown or place is None,
+        )
+    return sources
+
+
+@dataclass(frozen=True)
+class Leftovers:
+    """What the lock has, and the config does not."""
+
+    volumes: tuple[VolumeSlug, ...] = ()
+    endpoints: tuple[SyncEndpointSlug, ...] = ()
+    sources: Mapping[SyncEndpointSlug, tuple[UUID, ...]] = field(default_factory=dict)
+    """By destination, those that no sync copies there any more."""
+
+    def __bool__(self) -> bool:
+        """Return whether there is anything."""
+        return bool(self.volumes or self.endpoints or self.sources)
+
+
+def leftovers(config: Config, lock: Lock) -> Leftovers:
+    """Return what *lock* has and *config* does not, which needs no drive to tell."""
+    return Leftovers(
+        volumes=tuple(s for s in lock.volumes if s not in config.volumes),
+        endpoints=tuple(
+            s for s in lock.sync_endpoints if s not in config.sync_endpoints
+        ),
+        sources={
+            slug: gone
+            for slug, current in sources_of(config, lock).items()
+            if (place := lock.sync_endpoints.get(slug)) is not None
+            and compare_sources(
+                place.sources,
+                current.ids,
+                has_unknown=current.has_unknown,
+            )
+            is SourcesStatus.LEFT_OVER
+            and (gone := tuple(i for i in place.sources if i not in current.ids))
+        },
+    )
+
+
+def prune(lock: Lock, left: Leftovers) -> Lock:
+    """Return *lock* without what is *left* over."""
+    for slug, gone in left.sources.items():
+        kept = [i for i in lock.sync_endpoints[slug].sources if i not in gone]
+        lock = lock.with_sources(slug, kept)
+    return lock.without(left.volumes, left.endpoints)
+
+
+class ChangeKind(StrEnum):
+    """What becomes of an entry of the lock."""
+
+    ADDED = auto()
+    ACCEPTED = auto()
+    """It gets another id, as a person named it."""
+    SOURCES_ADDED = auto()
+    SOURCES_ACCEPTED = auto()
+    """It becomes the copy of something else, as a person named its sync."""
+
+
+@dataclass(frozen=True)
+class LockChange:
+    """One entry that changes."""
+
+    kind: ChangeKind
+    name: VolumeSlug | SyncEndpointSlug
+    is_volume: bool = False
+    sources: tuple[str, ...] = ()
+    """The names of the sources that it gets."""
+
+
+@dataclass(frozen=True)
+class PlaceConflict:
+    """A place that cannot be recorded as it is."""
+
+    volume_slug: VolumeSlug
+    volume_path: str | None
+    look: PlaceLook
+
+
+@dataclass(frozen=True)
+class SourceConflict:
+    """A destination that would become the copy of something else."""
+
+    destination: SyncEndpointSlug
+    syncs: tuple[SyncSlug, ...]
+    locked: tuple[str, ...]
+    """The names of the sources that the lock has."""
+
+
+@dataclass(frozen=True)
+class LockUpdate:
+    """What the lock becomes, and what keeps the rest from it."""
+
+    lock: Lock
+    changes: tuple[LockChange, ...] = ()
+    places: tuple[PlaceConflict, ...] = ()
+    sources: tuple[SourceConflict, ...] = ()
+
+    @property
+    def has_conflicts(self) -> bool:
+        """Return whether something is left that a person has to handle."""
+        return bool(self.places or self.sources)
+
+
+def update(
+    config: Config,
+    lock: Lock,
+    looks: Sequence[VolumeLook],
+    scope: Scope,
+) -> LockUpdate:
+    """
+    Return *lock* with what *looks* found, apart from what conflicts with it.
+
+    What *scope* names is accepted as it is, unless it is a mistake in the config. What
+    is on a drive that is away keeps its entry.
+    """
+    result = LockUpdate(lock)
+    for look in looks:
+        for place in look.places:
+            result = _with_place(result, look, place, scope)
+            is_refused = bool(result.places) and result.places[-1].look is place
+            # The folders of another drive are not those of this one.
+            if place.is_volume and is_refused:
+                break
+    for slug, current in sources_of(config, result.lock).items():
+        if slug in scope.endpoints and slug in result.lock.sync_endpoints:
+            result = _with_sources(result, slug, current, scope)
+    return result
+
+
+def _with_place(
+    result: LockUpdate,
+    look: VolumeLook,
+    place: PlaceLook,
+    scope: Scope,
+) -> LockUpdate:
+    names: Collection[str] = (
+        scope.named_volumes if place.is_volume else scope.named_endpoints
+    )
+    found_id = place.found.found_id
+    match place.found.status:
+        case PlaceStatus.LOCKED:
+            return result
+        case PlaceStatus.NOT_LOCKED if found_id is not None:
+            kind = ChangeKind.ADDED
+        case PlaceStatus.ANOTHER if found_id is not None and place.name in names:
+            kind = ChangeKind.ACCEPTED
+        case _:
+            conflict = PlaceConflict(look.volume_slug, look.path, place)
+            return replace(result, places=(*result.places, conflict))
+    return replace(
+        result,
+        lock=(
+            result.lock.with_volume(VolumeSlug(place.name), found_id)
+            if place.is_volume
+            else result.lock.with_endpoint(SyncEndpointSlug(place.name), found_id)
+        ),
+        changes=(*result.changes, LockChange(kind, place.name, place.is_volume)),
+    )
+
+
+def _with_sources(
+    result: LockUpdate,
+    slug: SyncEndpointSlug,
+    current: ConfigSources,
+    scope: Scope,
+) -> LockUpdate:
+    lock = result.lock
+    locked = lock.sync_endpoints[slug].sources
+    match compare_sources(locked, current.ids, has_unknown=current.has_unknown):
+        case SourcesStatus.SAME | SourcesStatus.LEFT_OVER:
+            return result
+        case SourcesStatus.MORE:
+            kind, sources = ChangeKind.SOURCES_ADDED, current.ids | set(locked)
+        case SourcesStatus.REPLACED if scope.named_syncs.intersection(current.syncs):
+            kind, sources = ChangeKind.SOURCES_ACCEPTED, current.ids
+        case SourcesStatus.REPLACED:
+            names = tuple(source_names(lock, locked))
+            conflict = SourceConflict(slug, current.syncs, names)
+            return replace(result, sources=(*result.sources, conflict))
+    names = tuple(source_names(lock, sorted(current.ids - set(locked))))
+    change = LockChange(kind, slug, sources=names)
+    return replace(
+        result,
+        lock=lock.with_sources(slug, sources),
+        changes=(*result.changes, change),
+    )
+
+
+def source_names(lock: Lock, ids: Collection[UUID]) -> Iterator[str]:
+    """Yield the names that *lock* has for *ids*, or the id of one that has none."""
+    names = {place.id: slug for slug, place in lock.sync_endpoints.items()}
+    for place_id in ids:
+        yield names.get(place_id, SyncEndpointSlug(str(place_id)))
+
+
+@dataclass(frozen=True)
+class Forgotten:
+    """What a new lock no longer has of the former one, or has otherwise."""
+
+    gone: tuple[str, ...]
+    changed: tuple[str, ...]
+
+
+def forgotten(before: Lock, after: Lock) -> Forgotten:
+    """Return what differs for the entries that *before* has."""
+    pairs = [
+        *((s, p, after.volumes.get(s)) for s, p in before.volumes.items()),
+        *(
+            (s, p, after.sync_endpoints.get(s))
+            for s, p in before.sync_endpoints.items()
+        ),
+    ]
+    return Forgotten(
+        gone=tuple(str(slug) for slug, _, now in pairs if now is None),
+        changed=tuple(
+            str(slug) for slug, was, now in pairs if now is not None and now != was
+        ),
+    )

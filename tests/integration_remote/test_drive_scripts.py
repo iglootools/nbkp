@@ -34,13 +34,16 @@ from nbkp.disks.create import CreationKind, creation_scripts, plan_creation
 from nbkp.disks.detect import DetectionKind, detect_drives
 from nbkp.disks.fix import fix_scripts
 from nbkp.disks.session import managed_mount
+from nbkp.identity.init_volumes import VolumeInit, init_volumes
+from nbkp.identity.look import Surroundings, VolumeLookKind
+from nbkp.identity.scope import scope_of
+from nbkp.identity.script import StepOutcome
+from nbkp.lockfile import Lock
 from nbkp.mountengine.comparison import CheckOutcome, DriveField
 from nbkp.policy import Strictness
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.throwaway import run_as_root, throwaway_disk
 from nbkp.sync import RunOptions, SyncOutcome
-from nbkp.syncsetup.init import VolumeInit, VolumeInitKind, init_volumes
-from nbkp.syncsetup.script import StepOutcome
 from tests._runtime import Capability
 from tests._storage_fixtures import LUKS_PASSPHRASE, ssh_run
 from tests._storage_fixtures.drives import (
@@ -465,22 +468,24 @@ def test_a_blank_disk_becomes_a_backup(
             lambda _: SecretStr(LUKS_PASSPHRASE),
             mount=mount,
         ) as (mounted, _):
-            [_laptop, there] = init_volumes(
+            laptop = VolumeSlug("laptop")
+            around = Surroundings(
                 mounted,
                 resolved,
-                [VolumeSlug("laptop"), _NAME],
-                apply=True,
-                system_disk=[VolumeSlug("laptop")],
+                scope_of(mounted, tuple(mounted.volumes), tuple(mounted.syncs)),
+                Lock(),
+                system_disk=[laptop],
             )
-            return there
+            results = init_volumes(around, apply=True)
+            return next(r for r in results if r.volume_slug == _NAME)
 
     # Neither before the drive exists nor while it is locked. Only its disk tells a
     # blank drive from one that is away.
-    absent = VolumeInitKind.WRONG_DRIVE if described else VolumeInitKind.NOT_MOUNTED
+    absent = VolumeLookKind.WRONG_DRIVE if described else VolumeLookKind.NOT_MOUNTED
     assert init(mount=True).kind is absent
     code, said = _create(storage_endpoint, drive, _ANSWERS)
     assert code == 0, said
-    assert init(mount=False).kind is VolumeInitKind.NOT_MOUNTED
+    assert init(mount=False).kind is VolumeLookKind.NOT_MOUNTED
 
     first, second = init(mount=True), init(mount=True)
 

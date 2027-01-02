@@ -209,11 +209,19 @@ so they all hold the same photos, even if you edit some during the upload.
 
 nbkp writes only where a small marker file says that it may. So a drive that is
 not plugged in is never mistaken for an empty one, nor a folder on MEGA for
-another one:
+another one. See what nbkp finds:
 
 ```bash
-nbkp syncs init           # shows what is missing
-nbkp syncs init --apply   # creates it
+nbkp init
+```
+
+The config only has the paths of the two drives, so check that they are the
+right ones, and name them. `--all` then marks the folders on MEGA:
+
+```bash
+nbkp init --volume photos-drive --volume backup-drive
+nbkp init --all
+nbkp lock          # records the drives beside the config, in nbkp.lock
 ```
 
 ```text
@@ -231,7 +239,7 @@ Cloud folders
 If a folder on MEGA has photos already, nbkp leaves it to you, as it would
 delete those that your folder does not have. Once you have read
 [the preview](#5-preview-then-run), mark it with
-`nbkp syncs init --apply --adopt family-to-mega`.
+`nbkp init --sync family-to-mega`.
 
 ### 5. Preview, then run
 
@@ -439,14 +447,14 @@ it and asks further, so such a sync is skipped, as in
 MEGAcmd gives rclone neither checksums nor dates, so a photo that changes and
 keeps its size is not uploaded again.
 
-These are other folders than before, so they need a marker too. `--adopt-all`
-also marks those that have photos already. Read the preview with care first:
-unlike in the easy scenario, what is deleted through MEGAcmd does not go to
-MEGA's rubbish bin.
+These are other folders than before, so they need a marker too.
+`--allow-existing-files` also marks those that have photos already. Read the
+preview with care first: unlike in the easy scenario, what is deleted through
+MEGAcmd does not go to MEGA's rubbish bin.
 
 ```bash
 nbkp run --dry-run --progress overall
-nbkp syncs init --apply --adopt-all
+nbkp init --all --allow-existing-files
 nbkp run
 ```
 

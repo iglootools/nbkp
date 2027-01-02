@@ -50,7 +50,7 @@ _HOST_SETUP: frozenset[PreflightErrorKind | PreflightWarningKind] = frozenset(
     },
 )
 
-# What `syncs init` creates. Not `latest`, as it depends on which snapshots are there.
+# What `init` creates. Not `latest`, as it depends on which snapshots are there.
 _VOLUME_SETUP: frozenset[PreflightErrorKind | PreflightWarningKind] = frozenset(
     {
         VolumeErrorKind.SENTINEL_NOT_FOUND,
@@ -61,7 +61,6 @@ _VOLUME_SETUP: frozenset[PreflightErrorKind | PreflightWarningKind] = frozenset(
         DestinationEndpointErrorKind.IN_PLACE_SNAPSHOTS_NOT_SET_UP,
         DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND,
         DestinationEndpointErrorKind.STAGING_NOT_FOUND,
-        SyncErrorKind.SERVICE_FOLDER_NOT_MARKED,
     },
 )
 
@@ -73,6 +72,14 @@ def shortcuts_for(
     """Return the commands to start with, in the order to run them."""
     hosts = _unique(host for issue in issues for host in _hosts_to_set_up(issue, ctx))
     volumes = _unique(v for issue in issues for v in _volumes_to_prepare(issue, ctx))
+    syncs = _unique(
+        issue.sync.slug
+        for issue in issues
+        if issue.sync is not None
+        # A folder that has another sentinel has to be looked at first.
+        and issue.error is SyncErrorKind.SERVICE_FOLDER_NOT_MARKED
+        and issue.refusal_kind is RefusalKind.SENTINEL_MISSING
+    )
     return [
         *(
             Shortcut(
@@ -89,16 +96,30 @@ def shortcuts_for(
         *(
             [
                 Shortcut(
-                    f"Prepare {', '.join(volumes)} for the syncs, with the drives"
-                    " attached",
+                    f"Prepare {', '.join(volumes)} and the folders there, if they are"
+                    " the right ones, with the drives attached",
                     ctx.invocation.command(
-                        *("syncs", "init"),
-                        *(arg for slug in volumes for arg in ("-v", slug)),
-                        "--apply",
+                        "init",
+                        *(arg for slug in volumes for arg in ("--volume", slug)),
                     ),
                 ),
             ]
             if volumes
+            else []
+        ),
+        *(
+            [
+                Shortcut(
+                    f"See what is in the folders of {', '.join(syncs)}, to mark them"
+                    " with the same command without --dry-run",
+                    ctx.invocation.command(
+                        "init",
+                        *(arg for slug in syncs for arg in ("--sync", slug)),
+                        "--dry-run",
+                    ),
+                ),
+            ]
+            if syncs
             else []
         ),
     ]
@@ -133,11 +154,6 @@ def _volumes_to_prepare(
     if issue.vol_status is not None:
         yield issue.vol_status.slug
     if issue.sync is None:
-        return
-    if issue.error is SyncErrorKind.SERVICE_FOLDER_NOT_MARKED:
-        # A folder that has another sentinel needs more than this.
-        if issue.refusal_kind is RefusalKind.SENTINEL_MISSING:
-            yield from (e.volume for e in ctx.config.endpoints_of(issue.sync))
         return
     endpoint = (
         ctx.config.source_endpoint(issue.sync)

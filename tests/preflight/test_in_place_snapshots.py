@@ -297,7 +297,7 @@ def test_a_suggestion_says_what_to_add_and_run() -> None:
     Console(file=buffer, width=200).print(Group(*lines))
     text = buffer.getvalue()
     assert "in-place-snapshots: {engine: btrfs, retention-rules: {last: 10}}" in text
-    assert "nbkp syncs init -v drive --apply" in text
+    assert "nbkp init --volume drive" in text
     assert "do not replace a backup" in text
 
 

@@ -5,4 +5,4 @@ pwd -P
 echo "$(where .)"
 echo "$(where /)"
 echo "$(where "$HOME")"
-if [ -e ${{ volume_marker }} ]; then echo yes; else echo no; fi
+if grep -q '^id: ' ${{ volume_marker }} 2>/dev/null; then echo yes; else echo no; fi

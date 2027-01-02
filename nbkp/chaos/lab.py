@@ -26,13 +26,16 @@ from nbkp.config import (
     load_config,
 )
 from nbkp.config.testkit import write_config
+from nbkp.credentials import no_credential_fn
 from nbkp.disks import creation_scripts, managed_mount, plan_creation
+from nbkp.identity.init_handler import InitRequest, init_places
+from nbkp.identity.scope import scope_of
+from nbkp.lockfile import LOCK_FILE
 from nbkp.preflight import VolumeErrorKind
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.docker import ssh_run
 from nbkp.remote.testkit.throwaway import attach_disk, run_as_root
 from nbkp.sync import RunOptions, SyncFailureKind, SyncOutcome
-from nbkp.syncsetup.init import init_failed, init_volumes
 
 _SOURCE = VolumeSlug("chaos-source")
 _SUBDIR = "backups/files"
@@ -227,13 +230,17 @@ def _create_drive(lab: Lab) -> None:
 def _prepare_volumes(lab: Lab) -> None:
     lab.change_source()  # An empty source is not marked.
     with lab.mounted_drive() as (mounted, _):
-        done = init_volumes(
+        done = init_places(
+            InitRequest(
+                config_dir(lab.folder) / LOCK_FILE,
+                scope_of(mounted, tuple(mounted.volumes), tuple(mounted.syncs)),
+                everything=True,
+                system_disk=(_SOURCE,),
+            ),
             mounted,
             resolve_all_endpoints(lab.config),
-            [_SOURCE, DRIVE],
-            apply=True,
-            system_disk=[_SOURCE],
+            credential_fn=no_credential_fn,
         )
-    if init_failed(done):
+    if not done.is_done():
         message = f"The volumes could not be prepared: {done}"
         raise LabError(message)

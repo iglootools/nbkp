@@ -234,21 +234,18 @@ def install_lines(what: str, host: str, recipe: str) -> Lines:
 def sentinel_fix(
     vol: LocalVolume | RemoteVolume,
     path: str,
-    sentinel_name: str,
     ctx: TroubleshootContext,
 ) -> Lines:
-    """Return the commands that create the sentinel *sentinel_name* in *path*."""
+    """Return the command that gives *path*, on *vol*, its sentinel."""
     return [
-        format_line(FIX, "Have nbkp prepare the volume:"),
-        format_command(
-            ctx.invocation.command("syncs", "init", "-v", vol.slug, "--apply"),
-            STEP,
+        format_line(
+            FIX,
+            "If ",
+            path,
+            " is the right folder, and on the right drive, have nbkp give it"
+            " its id and create what is missing:",
         ),
-        format_line(FIX, "Or, once it is mounted, by hand:"),
-        format_command(wrap_cmd(["mkdir", "-p", path], vol, ctx.resolved_endpoints)),
-        format_command(
-            wrap_cmd(["touch", f"{path}/{sentinel_name}"], vol, ctx.resolved_endpoints),
-        ),
+        format_command(ctx.invocation.command("init", "--volume", vol.slug), STEP),
     ]
 
 

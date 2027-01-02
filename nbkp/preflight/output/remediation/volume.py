@@ -77,7 +77,7 @@ def format_volume_error_fix(
     vol = vol_status.config
     match error:
         case VolumeErrorKind.SENTINEL_NOT_FOUND:
-            return sentinel_fix(vol, vol.path or "<volume-path>", VOLUME_SENTINEL, ctx)
+            return sentinel_fix(vol, vol.path or "<volume-path>", ctx)
         case VolumeErrorKind.SENTINEL_UNREADABLE:
             return sentinel_unreadable_fix(
                 vol,

@@ -349,12 +349,12 @@ layers = [
   "nbkp.chaos | nbkp.demo",
   "nbkp.backup | nbkp.sh",
   "nbkp.sync",
-  "nbkp.preflight | nbkp.syncsetup",
+  "nbkp.identity | nbkp.preflight",
   "nbkp.disks | nbkp.hosts | nbkp.services | nbkp.snapshotengine | nbkp.syncengine",
   "nbkp.mountengine",
   "nbkp.credentials | nbkp.ordering",
   "nbkp.remote",
-  "nbkp.policy | nbkp.fsprotocol | nbkp.runlock | nbkp.hostengine | nbkp.paste | nbkp.clipboard | nbkp.shelltemplate | nbkp.yamledit",
+  "nbkp.policy | nbkp.fsprotocol | nbkp.lockfile | nbkp.sentinel | nbkp.runlock | nbkp.hostengine | nbkp.paste | nbkp.clipboard | nbkp.shelltemplate | nbkp.yamledit",
   "nbkp.config",
 ]
 ignore_imports = [

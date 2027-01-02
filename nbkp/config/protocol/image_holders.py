@@ -16,6 +16,7 @@ from nbkp.config.protocol.volume import (
     endpoint_of,
     image_location,
     on_volume_of,
+    volume_uuid_of,
 )
 
 type Volumes = Mapping[VolumeSlug, Volume]
@@ -69,6 +70,44 @@ def _others_mounted_there(slug: VolumeSlug, volumes: Volumes) -> list[VolumeSlug
         and volume.mount is not None
         and endpoint_of(volume) == endpoint_of(volumes[slug])
     ]
+
+
+def is_identified(slug: VolumeSlug, volumes: Volumes) -> bool:
+    """
+    Return whether the config says which drive the volume *slug* is on.
+
+    An image or an encrypted folder without a UUID is known by the volume that it is on,
+    and by its path alone when it is on none of *volumes*.
+    """
+    seen = set[VolumeSlug]()
+    while slug not in seen:
+        seen.add(slug)
+        volume = volumes[slug]
+        if volume.mount is None:
+            return False
+        if volume_uuid_of(volume.mount) is not None:
+            return True
+        place = image_location(volume)
+        if place is None:
+            return False
+        on = on_volume_of(volume) or _deepest_around(slug, place.path, volumes)
+        if on is None:
+            return True
+        slug = on
+    return False
+
+
+def _deepest_around(slug: VolumeSlug, path: str, volumes: Volumes) -> VolumeSlug | None:
+    """Return the volume of the host of *slug* whose path is the closest to *path*."""
+    around = [
+        (len(PurePosixPath(volume.path).parts), other)
+        for other, volume in volumes.items()
+        if other != slug
+        and volume.path is not None
+        and endpoint_of(volume) == endpoint_of(volumes[slug])
+        and PurePosixPath(path).is_relative_to(volume.path)
+    ]
+    return max(around)[1] if around else None
 
 
 def with_holders(

@@ -168,14 +168,14 @@ nbkp disks create-script --volume server-photos --copy
 ```bash
 nbkp disks mount --volume mac-photos
 cp -R ~/Pictures/export/ /Volumes/mac-photos/
-nbkp syncs init           # shows what is missing
-nbkp syncs init --apply   # creates it
+nbkp init          # only shows what it finds
+nbkp init --all    # gives each volume its id
+nbkp lock          # records the ids beside the config, in nbkp.lock
 ```
 
-`syncs init` marks each volume with a small file. nbkp only writes where it
-finds one, so it never fills the folder below a volume that is not open. If it
-says that `server-photos` is on the disk of the system, and that is where you
-want it, add `--allow-system-disk server-photos`.
+`nbkp init` marks each volume with a small file. nbkp only writes where it finds
+one, so it never fills the folder below a volume that is not open. Each file has
+an id, and `nbkp lock` says so when another volume is in its place.
 
 ### 8. Preview, then run
 

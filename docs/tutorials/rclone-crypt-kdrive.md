@@ -229,7 +229,9 @@ nbkp reads a folder only once a small marker file says that it is the right one.
 So it never takes an empty folder for your documents, and then empties the copy:
 
 ```bash
-nbkp syncs init --allow-system-disk laptop --apply
+nbkp init --volume laptop --allow-system-disk laptop
+nbkp init --all    # the folder in the cloud
+nbkp lock          # records their ids beside the config, in nbkp.lock
 ```
 
 ```text

@@ -855,14 +855,14 @@ remote. Make the folder a sync endpoint instead, and the sync an rsync one.
 **The folder of the remote itself must exist,** such as `Photos` for an alias of
 `drive:Photos`. When it does not, the sync fails before anything runs: the folder may
 have been renamed or moved, and an export would then fill a new one. Create the folder
-of a new remote with `rclone mkdir <remote>:`. `nbkp syncs init --apply`
+of a new remote with `rclone mkdir <remote>:`. `nbkp init`
 creates that of the `path` of an export.
 
 **The folder that an export writes to must be marked for it,** with a `.nbkp-dst`
 that names the sync. Without it, or when it only names other syncs, the sync fails
 before anything runs. Two syncs can have the same folder when
 [no file passes the filters of both](domain.md#two-syncs-in-one-folder).
-`nbkp syncs init` creates the marker, and
+`nbkp init` creates the marker, and
 [asks first when the folder has files](usage.md#mark-the-folders-on-cloud-storage). A
 sync that you rename has to be given its folder again. An import needs no marker.
 

@@ -214,7 +214,7 @@ def _volume_lines(
     suggestion: InPlaceSnapshotsSuggestion,
     invocation: SuggestedCommands,
 ) -> list[RenderableType]:
-    init = invocation.command("syncs", "init", "-v", suggestion.volume, "--apply")
+    init = invocation.command("init", "--volume", suggestion.volume)
     yaml = (
         f"in-place-snapshots: {{engine: {suggestion.engines[0]},"
         " retention-rules: {last: 10}}"

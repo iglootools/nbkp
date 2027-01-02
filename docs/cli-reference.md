@@ -17,6 +17,8 @@ $ nbkp [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
+* `init`: Give drives and folders an id, and prepare...
+* `lock`: Record the ids of the drives and folders,...
 * `run`: Execute all active syncs in dependency order.
 * `sh`: Compile the config into a self-contained...
 * `chaos`: Break a throwaway drive on purpose, to see...
@@ -28,8 +30,94 @@ $ nbkp [OPTIONS] COMMAND [ARGS]...
 * `preflight`: Pre-flight check commands
 * `services`: Use a service by hand, with the setup nbkp...
 * `snapshots`: Snapshot management commands
-* `syncs`: Prepare the volumes for the syncs, once...
 * `demo`: Demo CLI: sample output rendering and seed...
+
+## `nbkp init`
+
+Give drives and folders an id, and prepare them for their syncs.
+
+By itself, it mounts the drives and only shows what has no id yet. Check it, then
+see to a drive with --volume, to a sync with its source and destination with
+--sync, or to all of it with --all. A drive can get its id before any sync uses it.
+
+The id is in a small file, and nbkp relies on it from then on. So it first makes
+sure that each drive is the one of the config, and writes nothing to a volume on
+which something is not as expected. What it cannot be sure of has to be named: a
+volume that the config only has a path for, a place that had an id and has none any
+more, and a destination that has files already.
+
+Folders and the snapshot layout are created where they are missing. It never
+replaces an id, never changes nor deletes your files, and never creates a folder to
+back up. It is safe to run again, also after it was stopped: a drive or a service
+that is not there is skipped, until the next time.
+
+The folders that rclone syncs write to on cloud services are marked too. Two syncs
+can share a folder when no file passes the filters of both.
+
+Then record the ids with nbkp lock. Exits with code 1 when something is left that it
+cannot do, or that has to be named.
+
+**Usage**:
+
+```console
+$ nbkp init [OPTIONS]
+```
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-o, --output <human|json>`: Output format  [default: human]
+* `-v, --volume <list[str]>`: Volume name(s) to include
+* `-s, --sync <list[str]>`: Sync name(s) to include
+* `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
+* `--all`: See to all that has no id yet, except what nbkp cannot be sure of: name it
+* `--allow-existing-files`: Also give an id to the destinations that have files already, which the next run may delete
+* `-n, --dry-run`: Perform a dry run
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
+* `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
+* `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
+* `--allow-system-disk VOLUME`: This volume is meant to be on the disk of the system, and not on a drive that is not mounted. Repeat it for others
+* `--help`: Show this message and exit.
+
+## `nbkp lock`
+
+Record the ids of the drives and folders, and what each destination is a copy of.
+
+They are kept in nbkp.lock, beside the config: keep it with the config. Only that
+file is written, never a drive.
+
+It mounts the drives, and adds what is new. What conflicts with the lock is left as
+it is, and shown: another drive or folder than before, or a destination that gets
+another source. Correct the config or the drive. If it is meant, accept it by its
+name, with --volume or --sync. A drive that is not there keeps what the lock has of
+it, until the next time.
+
+When something was renamed in the config, or removed from it, run it with --prune
+first.
+
+Exits with code 1 when something conflicts, or has no id yet: nbkp init gives it
+one.
+
+**Usage**:
+
+```console
+$ nbkp lock [OPTIONS]
+```
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-o, --output <human|json>`: Output format  [default: human]
+* `-v, --volume <list[str]>`: Volume name(s) to include
+* `-s, --sync <list[str]>`: Sync name(s) to include
+* `--prune`: Remove what the config no longer has, and do nothing else. It needs no drive
+* `--reset`: Start from an empty lock. It also forgets the drives that are away, so keep it for exceptional cases
+* `-n, --dry-run`: Perform a dry run
+* `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
+* `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
+* `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
+* `--help`: Show this message and exit.
 
 ## `nbkp run`
 
@@ -1035,63 +1123,6 @@ $ nbkp snapshots show [OPTIONS]
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
 * `--umount <restore|always|never>`: What to do with the volumes when done, instead of what the config says: leave each as it was found (restore), umount and lock them all (always), or leave them mounted (never)
-* `--help`: Show this message and exit.
-
-## `nbkp syncs`
-
-Prepare the volumes for the syncs, once the drives are ready
-
-**Usage**:
-
-```console
-$ nbkp syncs [OPTIONS] COMMAND [ARGS]...
-```
-
-**Options**:
-
-* `--help`: Show this message and exit.
-
-**Commands**:
-
-* `init`: Prepare each volume for its syncs: marker...
-
-### `nbkp syncs init`
-
-Prepare each volume for its syncs: marker files, folders and the snapshot layout.
-
-By itself, it mounts the drives and shows what is missing. With --apply, it creates
-it. It never changes nor deletes what is there, never creates a folder to back up,
-and writes nothing where a drive should be mounted and is not. It is safe to run
-again, also after it was stopped.
-
-It also marks the folders that rclone syncs write to on cloud services, as no sync
-writes to one that is not marked for it. A folder that has files already needs
---adopt-all, or --adopt with the name of the sync: look first at whether it is the
-right one, since a sync deletes what its source does not have. Two syncs can share a
-folder when no file passes the filters of both.
-
-Exits with code 1 when something is left that it cannot do. A drive or a service
-that is not there is skipped.
-
-**Usage**:
-
-```console
-$ nbkp syncs init [OPTIONS]
-```
-
-**Options**:
-
-* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
-* `-o, --output <human|json>`: Output format  [default: human]
-* `-v, --volume <list[str]>`: Volume name(s) to include
-* `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
-* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
-* `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
-* `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
-* `--apply`: Create what is missing, not only show it
-* `--allow-system-disk VOLUME`: This volume is meant to be on the disk of the system, and not on a drive that is not mounted. Repeat it for others
-* `--adopt SYNC`: Mark the cloud folder of this sync as its own, whatever is there. It shares it with the syncs that have it already where that is safe, and takes it from the others, which then stop. Repeat it for others
-* `--adopt-all`: Also mark the cloud folders that have files and no marker, or that their sync can share with those that have them. Others that belong to another sync are left alone
 * `--help`: Show this message and exit.
 
 ## `nbkp demo`

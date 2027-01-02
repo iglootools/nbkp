@@ -283,11 +283,11 @@ hub-relay:
   needs the `disk` and the `filesystem`. The labels are optional.
 - **For a drive that exists,** leave all of `drive` out if you like. nbkp finds
   the drive by its `device-uuid`, whichever port it is plugged into, and that is
-  all that `disks mount`, `syncs init` and `run` need, with `encryption` for an
+  all that `disks mount`, `nbkp init` and `run` need, with `encryption` for an
   encrypted drive.
 
 **Keep `drive`, labels included, as an extra safety.** Before each backup, and
-before `syncs init` writes anything, nbkp compares the drive with all that you
+before `nbkp init` writes anything, nbkp compares the drive with all that you
 give there. When something differs, such as after a drive was swapped, cloned or
 formatted again, it writes nothing to that drive and says what differs.
 
@@ -569,19 +569,31 @@ a `latest` link: [Snapshot Lifecycle](../internals.md#snapshot-lifecycle).
 nbkp creates all of it, on the hub and on the laptop:
 
 ```bash
-nbkp syncs init          # mounts the drives, and shows what is missing
-nbkp syncs init --apply  # creates it
+nbkp init         # mounts the drives, and only shows what it finds
+nbkp init --all   # the drives of the hub, as the config has their UUIDs
 ```
 
+The config only has the paths of the volumes of the laptop, so check that they
+are the right ones, and name them. Then record the ids:
+
+```bash
+nbkp init --volume laptop-documents --volume work-ssd --volume photo-ssd
+nbkp init --volume laptop-home --allow-system-disk laptop-home
+nbkp lock         # writes nbkp.lock, beside the config: keep it with the config
+```
+
+- **Each sentinel has an id,** so nbkp tells a drive from any other. When
+  another one is at its place, `nbkp lock`
+  [says so](../usage.md#when-something-conflicts-with-the-lock).
 - **It first makes sure that each volume is the right drive,** and writes
-  nothing where a drive should be mounted and is not. For a volume that is meant
-  to be on the disk of the system, add `--allow-system-disk <volume>`.
+  nothing where a drive should be mounted and is not. `--allow-system-disk` is
+  for a volume that is meant to be on the disk of the system.
 - **It never creates a folder to back up,** nor marks an empty one: you would
   otherwise back up nothing without knowing.
 - **It asks before it marks a cloud folder that has files,** as a sync deletes
   what its source does not have
   ([what to add](../usage.md#mark-the-folders-on-cloud-storage)).
-- **Run it again after adding a sync.** It only creates what is missing.
+- **Run both again after adding a sync.** They only add what is missing.
 
 ---
 
