@@ -33,7 +33,7 @@ from nbkp.disks.plan import MountAction, plan_lifecycle
 from nbkp.disks.session import managed_mount
 from nbkp.disks.status import check_mount_status
 from nbkp.mountengine.restore import KeepReason
-from nbkp.mountengine.results import MountFailureKind, UmountResult
+from nbkp.mountengine.results import MountFailureKind, MountResult, UmountResult
 from nbkp.mountengine.udisks.commands import (
     build_deactivate_command,
     build_enable_lvm_command,
@@ -175,13 +175,17 @@ def _state(config: Config) -> dict[str, _State]:
 
 def _back_up(endpoint: SshEndpoint, config: Config) -> list[UmountResult]:
     """Write to each volume of *config* while nbkp has it mounted."""
+    starts: list[MountResult] = []
     ends: list[UmountResult] = []
     with managed_mount(
         config,
         resolve_all_endpoints(config),
         _passphrase,
+        on_mount_end=lambda _, result: starts.append(result),
         on_umount_end=lambda _, result: ends.append(result),
     ) as (mounted, _):
+        # Says why, which a volume that is not mounted does not.
+        assert [mount_failure_detail(start) for start in starts] == [None, None]
         assert set(_state(config).values()) == {_states(config)[1]}
         paths = {volume.path for volume in mounted.volumes.values()}
         assert len(paths) == len(config.volumes)
