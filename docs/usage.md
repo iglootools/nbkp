@@ -336,7 +336,9 @@ documents back, and starts with the limits of that provider:
 
 `nbkp sh` compiles the config into a bash script with every path and option
 baked in, for hosts without Python or to review the exact commands before
-running them.
+running them. It handles rsync syncs only
+([why](features.md#limitations-of-generated-scripts)), and takes and prunes
+their snapshots as `nbkp run` does.
 
 - **Endpoints are resolved once, at generation time.** `--location`,
   `--exclude-location` and `--network` apply then. A sync with a remote volume

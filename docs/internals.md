@@ -2105,7 +2105,7 @@ inside the command string sent over SSH.
 - **Snapshot names read back from the destination** are filtered to
   timestamp-shaped names before use.
 
-Only rsync syncs, and the snapshots of their sources, are supported yet (see
+Only rsync syncs, with all their snapshots, are supported yet (see
 [Command Syncs](#command-syncs)). What `sh` deliberately leaves out of `run` is
 listed, with the reasons, in the header of every generated script: mount
 management, endpoint re-selection, Rich and JSON output, Paramiko-only SSH
