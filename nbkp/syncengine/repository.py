@@ -14,7 +14,6 @@ from nbkp.syncengine.paths import resolve_source_path
 from nbkp.syncengine.script import script_command
 from nbkp.syncengine.service import (
     SERVICE_READY,
-    RefusalKind,
     ServiceAnswer,
     ServiceState,
 )
@@ -63,7 +62,7 @@ def ask_repository(
     classify: Callable[[int, str], ServiceAnswer],
 ) -> ServiceAnswer:
     """
-    Return whether the repository of *sync* opens, and is the one the config names.
+    Return whether the repository of *sync* opens, and its id.
 
     ``check.sh`` of *package* asks, on the host of *sync*. It gets *args*, then the name
     of each secret, whose values it reads from its standard input. It prints the id of
@@ -90,28 +89,16 @@ def ask_repository(
         return ServiceAnswer(ServiceState.NO_ANSWER)
     answer = classify(result.returncode, result.stderr)
     return (
-        identify_repository(result.stdout, service.repository_id)
+        identify_repository(result.stdout)
         if answer.state is ServiceState.READY
         else answer
     )
 
 
-def identify_repository(
-    repository_config: str,
-    expected_id: str | None,
-) -> ServiceAnswer:
-    """
-    Return whether *repository_config*, the JSON of its tool, has *expected_id*.
-
-    *expected_id* may be only the start of the id.
-    """
+def identify_repository(repository_config: str) -> ServiceAnswer:
+    """Return the id that *repository_config* has, the JSON of the repository's tool."""
     match _REPOSITORY_ID.search(repository_config):
         case None:
             return ServiceAnswer(ServiceState.REFUSED)
-        case found if expected_id is None:
-            refusal = RefusalKind.REPOSITORY_ID_NOT_WRITTEN
-        case found if not found[1].startswith(expected_id):
-            refusal = RefusalKind.ANOTHER_REPOSITORY
-        case _:
-            return SERVICE_READY
-    return ServiceAnswer(ServiceState.REPOSITORY_NOT_CONFIRMED, found[1], refusal)
+        case found:
+            return ServiceAnswer(repository_id=found[1])

@@ -6,7 +6,7 @@ from uuid import UUID
 from nbkp.config import Config, SyncConfig, SyncEndpointSlug, SyncSlug, VolumeSlug
 from nbkp.identity.lock_update import update
 from nbkp.identity.scope import scope_of_run
-from nbkp.lockfile import CloudFolder, Lock
+from nbkp.lockfile import CloudFolder, Lock, Repository
 
 
 @dataclass(frozen=True)
@@ -36,7 +36,7 @@ def known_places(config: Config, lock: Lock) -> KnownPlaces:
         frozenset(
             c.destination
             for c in conflicts
-            if not isinstance(c.destination, CloudFolder)
+            if not isinstance(c.destination, CloudFolder | Repository)
         ),
     )
 

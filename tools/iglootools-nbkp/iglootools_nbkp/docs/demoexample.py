@@ -14,10 +14,9 @@ from nbkp.remote.testkit.docker import create_test_ssh_endpoint
 
 _BASE_DIR = Path("/tmp/nbkp-demo")  # noqa: S108 -- named in the example, never written to
 _PRIVATE_KEY = _BASE_DIR / "ssh" / "id_ed25519"
-# What a seed finds out from Docker, and from the drives and the repository it creates.
+# What a seed finds out from Docker, and from the drives it creates.
 _BASTION_PORT = 50022
 _FORGE_URL = "http://127.0.0.1:53000"
-_REPOSITORY_ID = "90af9a3fe7"
 _LUKS_UUID = "3c1f0b52-9a6d-4e7e-8a43-5d20c7e1b9f4"
 _DRIVES = DriveUuids(
     plugged_in="6a2e9d10-4b7c-4f35-b1d8-0e93f5a7c264",
@@ -46,7 +45,6 @@ def build_demo_example() -> Config:
         [*GraphPart],
         drives=_DRIVES,
         forge_url=_FORGE_URL,
-        repository_id=_REPOSITORY_ID,
         rsync_options=options,
         retention_rules=RETENTION_RULES,
     )

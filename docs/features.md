@@ -151,8 +151,8 @@ rsync only.
     version, which any provider's own tools can read
   - A repository that is missing is never created by a run: its address may be
     wrong
-  - The config has the id of the repository (`repository-id`), and a run backs
-    up to no other one
+  - A run backs up to no other repository than before, as nbkp keeps the id of
+    each
   - With any storage restic supports, or a remote of rclone
   - On a drive that is not always there: nbkp mounts it for the backup, and
     skips the sync without it

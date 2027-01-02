@@ -13,10 +13,16 @@ from nbkp.config import (
     RemoteVolume,
     ResticService,
     ResticSyncConfig,
+    ServiceSlug,
     SshEndpoint,
     SyncEndpoint,
     UdisksMountConfig,
 )
+from nbkp.identity.findings import IdentityFindings
+from nbkp.identity.lock_update import LockUpdate
+from nbkp.identity.places import FoundPlace, PlaceStatus
+from nbkp.identity.services import RepositoryLook
+from nbkp.lockfile import Lock, Repository
 from nbkp.preflight.output import TroubleshootContext
 from nbkp.preflight.output.remediation.sync import format_sync_error_fix
 from nbkp.preflight.status.sync import SyncErrorKind
@@ -55,7 +61,6 @@ def _fix(
                 type="restic",
                 repository=repository,
                 sync_endpoint="drive" if repository is None else None,
-                repository_id="5d0c1f7b2e",
                 credential_id="password",
                 credentials={"AWS_SECRET_ACCESS_KEY": "bucket-key"},
             ),
@@ -66,6 +71,12 @@ def _fix(
         },
         syncs={"s": sync},
     )
+    look = RepositoryLook(
+        sync.slug,
+        Repository(ServiceSlug("r")),
+        repository or "/v/drive/repository",
+        FoundPlace(PlaceStatus.ANOTHER, _FOUND_ID),
+    )
     console = Console(file=(out := StringIO()), width=400)
     for line in format_sync_error_fix(
         sync,
@@ -74,9 +85,9 @@ def _fix(
             config=config,
             resolved_endpoints=resolve_all_endpoints(config),
             invocation=Invocation(config_path=Path("/etc/nbkp")),
+            identity=IdentityFindings((), LockUpdate(Lock(), services=(look,))),
         ),
         refusal_kind=refusal,
-        service_refusal=_FOUND_ID,
     ):
         console.print(line)
     return out.getvalue()
@@ -126,8 +137,8 @@ def test_a_repository_on_a_drive_is_created_once_it_is_mounted() -> None:
 
 def test_a_repository_on_a_drive_is_looked_at_once_it_is_mounted() -> None:
     fix = _fix(
-        SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED,
-        RefusalKind.REPOSITORY_ID_NOT_WRITTEN,
+        SyncErrorKind.SERVICE_ID_CONFLICT,
+        RefusalKind.OTHER,
         None,
         mount=UdisksMountConfig(engine="udisks", device_uuid=_UUID),
     )
@@ -157,21 +168,11 @@ def test_an_absence_can_be_tried_by_hand() -> None:
     assert "-- restic cat config" in _fix(SyncErrorKind.SERVICE_UNAVAILABLE)
 
 
-@pytest.mark.parametrize(
-    ("refusal", "problem"),
-    [
-        (RefusalKind.REPOSITORY_ID_NOT_WRITTEN, "does not say which repository"),
-        (RefusalKind.ANOTHER_REPOSITORY, "is not the repository 5d0c1f7b2e"),
-    ],
-)
-def test_the_line_to_write_comes_after_a_look_at_the_repository(
-    refusal: RefusalKind,
-    problem: str,
-) -> None:
-    fix = _fix(SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED, refusal)
-    assert problem in fix
-    look = fix.index("-- restic snapshots")
-    assert look < fix.index('repository-id: "90af9a3fe7"')
+def test_another_repository_is_looked_at_before_it_is_accepted() -> None:
+    fix = _fix(SyncErrorKind.SERVICE_ID_CONFLICT)
+    assert f"its id is {_FOUND_ID}" in fix
+    assert "nbkp lock --sync s" in fix
+    assert "-- restic snapshots" in fix
 
 
 def test_a_remote_that_is_a_local_folder_becomes_a_sync_endpoint() -> None:

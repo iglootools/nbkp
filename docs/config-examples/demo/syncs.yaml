@@ -18,7 +18,6 @@ services:
   restic:
     credential-id: demo-restic
     sync-endpoint: ep-restic
-    repository-id: 90af9a3fe7
     type: restic
 
 sync-endpoints:

@@ -9,11 +9,11 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from enum import StrEnum, auto
 from pathlib import Path
-from typing import Literal, Self, override
+from typing import Annotated, Literal, Self, override
 from uuid import UUID
 
 import yaml
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from nbkp.config import ServiceSlug, SyncEndpointSlug, VolumeSlug
 from nbkp.kebab import kebab
@@ -40,8 +40,26 @@ class CloudFolder:
         return f"{self.service}:{self.path}"
 
 
-type EndSlug = SyncEndpointSlug | CloudFolder
+@dataclass(frozen=True, order=True)
+class Repository:
+    """An encrypted repository, which has the name of its service."""
+
+    service: ServiceSlug
+
+    @override
+    def __str__(self) -> str:
+        """Return how messages call it."""
+        return self.service
+
+
+type FolderSlug = SyncEndpointSlug | CloudFolder
+"""What has an id of nbkp, and a sync can copy from or to."""
+
+type EndSlug = FolderSlug | Repository
 """What a sync can copy from, or to."""
+
+type RepositoryId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+"""What restic made up for a repository, and stored in it."""
 
 
 class LockedPlace(BaseModel):
@@ -52,6 +70,20 @@ class LockedPlace(BaseModel):
     id: UUID
     sources: tuple[UUID, ...] = ()
     """The places that it is a copy of, for a destination."""
+
+
+class LockedRepository(LockedPlace):
+    """
+    What is known of an encrypted repository.
+
+    nbkp made up its ``id``, like every other one, so that the sources of what is copied
+    are all of one kind. For one on a volume, the sync endpoint has the sources.
+    """
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    repository_id: RepositoryId = Field(alias="repository-id")
+    """What tells it from another one: nbkp can write nothing of its own there."""
 
 
 class Lock(BaseModel):
@@ -68,8 +100,8 @@ class Lock(BaseModel):
     version: Literal[1] = 1
     volumes: Mapping[VolumeSlug, LockedPlace] = {}
     sync_endpoints: Mapping[SyncEndpointSlug, LockedPlace] = {}
-    services: Mapping[ServiceSlug, Mapping[str, LockedPlace]] = {}
-    """The cloud folders of each, by their path there."""
+    services: Mapping[ServiceSlug, LockedRepository | Mapping[str, LockedPlace]] = {}
+    """Each repository, and the cloud folders of the others by their path there."""
 
     @property
     def cloud_folders(self) -> dict[CloudFolder, LockedPlace]:
@@ -77,15 +109,26 @@ class Lock(BaseModel):
         return {
             CloudFolder(service, path): place
             for service, folders in self.services.items()
+            if not isinstance(folders, LockedRepository)
             for path, place in folders.items()
+        }
+
+    @property
+    def repositories(self) -> dict[Repository, LockedRepository]:
+        """Return every repository that has an entry."""
+        return {
+            Repository(service): entry
+            for service, entry in self.services.items()
+            if isinstance(entry, LockedRepository)
         }
 
     def end(self, slug: EndSlug) -> LockedPlace | None:
         """Return the entry of what a sync copies from or to, if it has one."""
         match slug:
-            case CloudFolder(service, path):
-                folders = self.services.get(service)
-                return folders.get(path) if folders is not None else None
+            case CloudFolder():
+                return self.cloud_folders.get(slug)
+            case Repository():
+                return self.repositories.get(slug)
             case _:
                 return self.sync_endpoints.get(slug)
 
@@ -94,7 +137,21 @@ class Lock(BaseModel):
         volumes = {**self.volumes, slug: LockedPlace(id=volume_id)}
         return self.model_copy(update={"volumes": volumes})
 
-    def with_end(self, slug: EndSlug, end_id: UUID) -> Self:
+    def with_repository(
+        self,
+        slug: Repository,
+        end_id: UUID,
+        repository_id: RepositoryId,
+    ) -> Self:
+        """Return this with *end_id* for *slug*, which restic knows by another id."""
+        before = self.repositories.get(slug)
+        sources = before.sources if before is not None else ()
+        return self._with_place(
+            slug,
+            LockedRepository(id=end_id, repository_id=repository_id, sources=sources),
+        )
+
+    def with_end(self, slug: FolderSlug, end_id: UUID) -> Self:
         """Return this with *end_id* for what a sync copies from or to."""
         before = self.end(slug)
         # Another folder under the same name is still meant to be the same copy.
@@ -122,28 +179,38 @@ class Lock(BaseModel):
                     s: p for s, p in self.sync_endpoints.items() if s not in ends
                 },
                 "services": _by_service(
-                    {f: p for f, p in self.cloud_folders.items() if f not in ends},
+                    {s: p for s, p in self._on_services.items() if s not in ends},
                 ),
             },
         )
 
+    @property
+    def _on_services(self) -> dict[CloudFolder | Repository, LockedPlace]:
+        return {**self.cloud_folders, **self.repositories}
+
     def _with_place(self, slug: EndSlug, place: LockedPlace) -> Self:
         match slug:
-            case CloudFolder():
-                folders = {**self.cloud_folders, slug: place}
-                return self.model_copy(update={"services": _by_service(folders)})
+            case CloudFolder() | Repository():
+                ends = {**self._on_services, slug: place}
+                return self.model_copy(update={"services": _by_service(ends)})
             case _:
                 endpoints = {**self.sync_endpoints, slug: place}
                 return self.model_copy(update={"sync_endpoints": endpoints})
 
 
 def _by_service(
-    folders: Mapping[CloudFolder, LockedPlace],
-) -> dict[ServiceSlug, dict[str, LockedPlace]]:
-    """Return *folders* as the file has them, sorted, without an empty service."""
+    ends: Mapping[CloudFolder | Repository, LockedPlace],
+) -> dict[ServiceSlug, LockedPlace | dict[str, LockedPlace]]:
+    """Return *ends* as the file has them, sorted, without an empty service."""
     return {
-        service: {f.path: folders[f] for f in sorted(folders) if f.service == service}
-        for service in sorted({folder.service for folder in folders})
+        service: ends[Repository(service)]
+        if Repository(service) in ends
+        else {
+            end.path: ends[end]
+            for end in sorted(e for e in ends if isinstance(e, CloudFolder))
+            if end.service == service
+        }
+        for service in sorted({end.service for end in ends})
     }
 
 

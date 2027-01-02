@@ -19,8 +19,8 @@ from nbkp.config import (
     VolumeSlug,
 )
 from nbkp.disks import DriveCheck
-from nbkp.identity.cloud import FolderLook
 from nbkp.identity.lock_update import PlaceConflict, SourceConflict
+from nbkp.identity.services import ServiceLook
 from nbkp.preflight import (
     DestinationEndpointDiagnostics,
     DestinationEndpointErrorKind,
@@ -81,7 +81,7 @@ class ScenarioStatuses:
     """Endpoints no volume uses; the others are collected from the statuses."""
     place_conflicts: tuple[PlaceConflict, ...] = ()
     """What the errors about an id are explained from."""
-    folder_conflicts: tuple[FolderLook, ...] = ()
+    service_conflicts: tuple[ServiceLook, ...] = ()
     source_conflicts: tuple[SourceConflict, ...] = ()
 
 

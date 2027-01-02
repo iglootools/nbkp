@@ -9,14 +9,13 @@ from pathlib import Path
 from nbkp.config import (
     BaseSyncConfig,
     Config,
-    RcloneSyncConfig,
     SyncEndpointSlug,
     SyncSlug,
     VolumeSlug,
 )
-from nbkp.identity.cloud import FolderLook, destination_end, folder_of
 from nbkp.identity.lock_update import LockUpdate, PlaceConflict, SourceConflict
 from nbkp.identity.look import VolumeLook, VolumeLookKind
+from nbkp.identity.services import ServiceLook, destination_end, service_end
 from nbkp.lockfile import EndSlug, LockFileError, write_lock_file
 
 
@@ -84,9 +83,9 @@ class IdentityFindings:
         """Return, by destination, those that would be the copy of something else."""
         return {conflict.destination: conflict for conflict in self.update.sources}
 
-    def folder_conflict(self, slug: SyncSlug) -> FolderLook | None:
-        """Return why the sync *slug* may not use its cloud folder, if it may not."""
-        return next((c for c in self.update.folders if c.sync_slug == slug), None)
+    def service_conflict(self, slug: SyncSlug) -> ServiceLook | None:
+        """Return why the sync *slug* may not use its service, if it may not."""
+        return next((c for c in self.update.services if c.sync_slug == slug), None)
 
     def source_conflict_of(
         self,
@@ -109,7 +108,7 @@ class IdentityFindings:
                 endpoint.slug in new or endpoint.volume in new
                 for endpoint in config.endpoints_of(sync)
             )
-            or (isinstance(sync, RcloneSyncConfig) and folder_of(sync, config) in new)
+            or service_end(sync, config) in new
         )
 
 

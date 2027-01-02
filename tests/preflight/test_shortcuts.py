@@ -156,7 +156,7 @@ def test_only_a_cloud_folder_that_never_had_an_id_has_a_command(
     )
     context = replace(
         _context(),
-        identity=IdentityFindings((), LockUpdate(Lock(), folders=(look,))),
+        identity=IdentityFindings((), LockUpdate(Lock(), services=(look,))),
     )
     assert [s.command for s in shortcuts_for([issue], context)] == commands
 

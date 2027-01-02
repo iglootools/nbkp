@@ -636,7 +636,6 @@ services:
   docs-cloud:
     type: restic
     repository: s3:https://s3.us-west-004.backblazeb2.com/my-bucket/docs
-    repository-id: "90af9a3fe7"
     credential-id: docs-restic
     credentials:
       AWS_ACCESS_KEY_ID: b2-key-id
@@ -646,9 +645,8 @@ services:
 [How to set one up](usage.md#encrypted-backups-with-restic), which includes creating it
 with `restic init`. nbkp does not create a missing repository: the address may be wrong.
 
-**`repository-id` is required before a sync runs.** The config loads without it, so that
-`nbkp services exec docs-cloud -- restic init` can create the repository and print its
-id. For one that exists, `nbkp preflight troubleshoot` prints the line to add.
+**A run backs up to no other repository than before.** `nbkp.lock` has the id of the
+repository, and `nbkp lock --sync` accepts another one.
 
 - **Every storage of restic works**: `s3:`, `sftp:`, `rest:`, `azure:`, `gs:` and the
   others, each with [the variables it reads](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html).
@@ -684,7 +682,6 @@ services:
   docs-on-drive:
     type: restic
     sync-endpoint: docs-on-usb   # so it is in /mnt/usb-drive/docs-history/repository
-    repository-id: "90af9a3fe7"
     credential-id: docs-restic
 syncs:
   docs-to-drive:

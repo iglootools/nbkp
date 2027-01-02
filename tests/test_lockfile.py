@@ -8,22 +8,25 @@ import pytest
 from nbkp.config import ServiceSlug, SyncEndpointSlug, VolumeSlug
 from nbkp.lockfile import (
     CloudFolder,
-    EndSlug,
+    FolderSlug,
     Lock,
     LockedPlace,
     LockFileError,
     LockFileErrorKind,
+    Repository,
     read_lock_file,
     write_lock_file,
 )
 
 _A, _B = (UUID(int=n, version=4) for n in (1, 2))
 _FOLDER = CloudFolder(ServiceSlug("cloud"), "backup/media")
+_VAULT = Repository(ServiceSlug("vault"))
 _LOCK = (
     Lock()
     .with_volume(VolumeSlug("usb"), _A)
     .with_end(SyncEndpointSlug("photos"), _B)
     .with_end(_FOLDER, _A)
+    .with_repository(_VAULT, _B, "0" * 64)
 )
 
 
@@ -59,6 +62,8 @@ def test_a_link_stays_a_link(tmp_path: Path) -> None:
     [
         "version: 2",
         "volumes: {usb: {id: 7}}",
+        "services: {vault: {id: 90af9a3fe7}}",
+        f"services: {{vault: {{id: {_A}, repository-id: 90af9a3fe7}}}}",
         "volumes: [",
         # What a later version may add, and this one would lose.
         "version: 1\nmore: {}",
@@ -85,14 +90,17 @@ def test_a_file_that_cannot_be_read_or_written_says_so(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("end", [SyncEndpointSlug("photos"), _FOLDER])
-def test_sources_are_kept_in_order_and_outlive_another_id(end: EndSlug) -> None:
+def test_sources_are_kept_in_order_and_outlive_another_id(end: FolderSlug) -> None:
     lock = _LOCK.with_sources(end, [_B, _A]).with_end(end, _A)
 
     assert lock.end(end) == LockedPlace(id=_A, sources=(_A, _B))
 
 
 def test_entries_are_left_out_by_name() -> None:
-    kept = _LOCK.without([VolumeSlug("usb")], [SyncEndpointSlug("docs"), _FOLDER])
+    kept = _LOCK.without(
+        [VolumeSlug("usb")],
+        [SyncEndpointSlug("docs"), _FOLDER, _VAULT],
+    )
 
     assert not kept.volumes
     assert set(kept.sync_endpoints) == {"photos"}

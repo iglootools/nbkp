@@ -15,8 +15,9 @@ from nbkp.config import (
     SyncSlug,
 )
 from nbkp.fsprotocol import DEVNULL_TARGET, Snapshot
-from nbkp.identity.cloud import FolderLook
 from nbkp.identity.places import PlaceStatus, identify
+from nbkp.identity.services import ServiceLook
+from nbkp.lockfile import RepositoryId
 from nbkp.preflight.status.endpoint import (
     INACTIVE_DST_ENDPOINT_ERRORS,
     INACTIVE_SRC_ENDPOINT_ERRORS,
@@ -68,16 +69,13 @@ class SyncErrorKind(enum.StrEnum):
     """The service answered, and refused, such as a token that expired. The other syncs
     can still run."""
     SERVICE_ID_CONFLICT = enum.auto()
-    """Its cloud folder has no id, or not the one of the lock. The other syncs can still
-    run, and a dry run of this one, which writes nothing."""
+    """Its cloud folder or repository has not the id of the lock, or a folder has none.
+    The other syncs can still run, and a dry run of this one, which writes nothing."""
     SERVICE_SOURCE_CONFLICT = enum.auto()
-    """It would make its cloud folder the copy of something else. As above."""
+    """It would make its destination the copy of something else. As above."""
     SERVICE_SHARED_UNSAFELY = enum.auto()
     """Another sync of the config writes to the same cloud folder, and they would delete
     each other's files. As above."""
-    SERVICE_REPOSITORY_NOT_CONFIRMED = enum.auto()
-    """The config has no id for the repository that answers, or that of another one. The
-    other syncs can still run."""
     CONFIG_FILE_REFUSED = enum.auto()
     """A configuration file of this machine that the sync's tool needs is missing, or
     not safe to send to the host. The other syncs can still run."""
@@ -109,7 +107,6 @@ OWN_NEEDS_ERRORS: frozenset[SyncErrorKind] = frozenset(
         SyncErrorKind.SERVICE_ID_CONFLICT,
         SyncErrorKind.SERVICE_SOURCE_CONFLICT,
         SyncErrorKind.SERVICE_SHARED_UNSAFELY,
-        SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED,
         SyncErrorKind.CONFIG_FILE_REFUSED,
         SyncErrorKind.SERVICE_LOCAL_FOLDER,
         SyncErrorKind.ENGINE_EXTRA_MISSING,
@@ -143,9 +140,6 @@ _ERRORS_OF_STATE: Mapping[ServiceState, tuple[SyncErrorKind, ...]] = {
     ServiceState.READY: (),
     ServiceState.NO_ANSWER: (SyncErrorKind.SERVICE_UNAVAILABLE,),
     ServiceState.REFUSED: (SyncErrorKind.SERVICE_REFUSED,),
-    ServiceState.REPOSITORY_NOT_CONFIRMED: (
-        SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED,
-    ),
     ServiceState.FILE_REFUSED: (SyncErrorKind.CONFIG_FILE_REFUSED,),
     ServiceState.LOCAL_FOLDER: (SyncErrorKind.SERVICE_LOCAL_FOLDER,),
     ServiceState.EXTRA_MISSING: (SyncErrorKind.ENGINE_EXTRA_MISSING,),
@@ -160,10 +154,10 @@ class ServiceDiagnostics:
     """What the service it talks to said, if it has one."""
     missing_credentials: tuple[CredentialId, ...] = ()
     """The ids of the credentials that could not be retrieved."""
-    folder: FolderLook | None = None
-    """Which cloud folder it is, if it has one and it was looked at."""
+    look: ServiceLook | None = None
+    """Which place it has there, if it has an id and was looked at."""
     has_source_conflict: bool = False
-    """Whether its cloud folder is the copy of something else."""
+    """Whether its destination is the copy of something else."""
 
     @property
     def errors(self) -> list[SyncErrorKind]:
@@ -175,7 +169,7 @@ class ServiceDiagnostics:
                 if self.missing_credentials
                 else []
             ),
-            *(_folder_errors(self.folder) if self.folder is not None else []),
+            *(_identity_errors(self.look) if self.look is not None else []),
             *(
                 [SyncErrorKind.SERVICE_SOURCE_CONFLICT]
                 if self.has_source_conflict
@@ -184,10 +178,10 @@ class ServiceDiagnostics:
         ]
 
 
-def _folder_errors(folder: FolderLook) -> list[SyncErrorKind]:
+def _identity_errors(look: ServiceLook) -> list[SyncErrorKind]:
     return [
-        *([SyncErrorKind.SERVICE_ID_CONFLICT] if folder.found.is_conflict else []),
-        *([SyncErrorKind.SERVICE_SHARED_UNSAFELY] if folder.unshareable else []),
+        *([SyncErrorKind.SERVICE_ID_CONFLICT] if look.found.is_conflict else []),
+        *([SyncErrorKind.SERVICE_SHARED_UNSAFELY] if look.is_mistake else []),
     ]
 
 
@@ -216,24 +210,18 @@ class SyncStatus(BaseModel):
     missing_credentials: tuple[CredentialId, ...] = ()
     """The ids of the credentials it needs that could not be retrieved."""
     service_refusal: str = ""
-    """What the service it talks to said when it refused, what is wrong with the
-    configuration file it cannot use (its path, or remotes in it), or the id of another
-    repository."""
+    """What the service it talks to said when it refused, or what is wrong with the
+    configuration file it cannot use (its path, or remotes in it)."""
     refusal_kind: RefusalKind = RefusalKind.OTHER
     """Why it refused, when nbkp can tell."""
-    folder_id: UUID | None = None
-    """The id of the cloud folder that it may use, if it has one."""
+    service_id: UUID | RepositoryId | None = None
+    """The id of the cloud folder or repository that it may use, if it has one."""
 
     def with_answer(self, answer: ServiceAnswer, *, dry_run: bool) -> SyncStatus:
         """Return a copy of an active sync's status with what its service says since."""
-        # Another folder may have taken the place of the one that was looked at.
-        is_another = answer.sentinel is not None and (
-            identify([answer.sentinel], self.folder_id, ()).status
-            is not PlaceStatus.LOCKED
-        )
         errors = [
             *_ERRORS_OF_STATE[answer.state],
-            *([SyncErrorKind.SERVICE_ID_CONFLICT] if is_another else []),
+            *([SyncErrorKind.SERVICE_ID_CONFLICT] if self._is_another(answer) else []),
         ]
         return self.model_copy(
             update={
@@ -244,6 +232,15 @@ class SyncStatus(BaseModel):
                 "service_refusal": answer.detail,
                 "refusal_kind": answer.refusal,
             },
+        )
+
+    def _is_another(self, answer: ServiceAnswer) -> bool:
+        """Return whether something took the place of what was looked at."""
+        if answer.repository_id is not None:
+            return answer.repository_id != self.service_id
+        expected = self.service_id if isinstance(self.service_id, UUID) else None
+        return answer.sentinel is not None and (
+            identify([answer.sentinel], expected, ()).status is not PlaceStatus.LOCKED
         )
 
     @property
@@ -413,9 +410,9 @@ class SyncStatus(BaseModel):
             refusal_kind=(
                 service.answer.refusal if service is not None else RefusalKind.OTHER
             ),
-            folder_id=(
-                service.folder.found.found_id
-                if service is not None and service.folder is not None
+            service_id=(
+                service.look.found.found_id
+                if service is not None and service.look is not None
                 else None
             ),
         )

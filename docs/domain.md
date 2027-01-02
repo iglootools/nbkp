@@ -437,9 +437,13 @@ their filters. The config is refused.
 ##### What Needs No Such Sentinel
 
 A restic repository needs no such file, as restic gives each one an id of its
-own. The service has that id (`repository-id`), and a sync whose repository has
-another one is **broken**. So is a sync whose service has no id yet: nothing
-would tell a wrong address from the right one.
+own. The lock has that id under the name of the service, with the sources that
+the repository has backups of. A sync whose repository has another id is
+**broken**, until a person accepts it. One that is new to the lock is added: a
+backup only adds snapshots to it, and it did open with the password.
+
+A repository on a volume is in the folder of a sync endpoint, which has a
+sentinel and the sources as any destination does. The lock has both ids.
 
 A command sync may also depend on something no sentinel can mark, such as a
 server it downloads from. Its `available-when` command answers for that: when it

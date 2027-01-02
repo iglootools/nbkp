@@ -139,16 +139,13 @@ _SYNC: dict[SyncErrorKind, str] = {
     SyncErrorKind.CREDENTIAL_UNAVAILABLE: "a credential could not be retrieved",
     SyncErrorKind.SERVICE_REFUSED: "the service it talks to refuses access",
     SyncErrorKind.SERVICE_ID_CONFLICT: (
-        f"the id of its cloud folder is missing, or not the one of {LOCK_FILE}"
+        f"the id at its service is missing, or not the one of {LOCK_FILE}"
     ),
     SyncErrorKind.SERVICE_SOURCE_CONFLICT: (
-        f"{LOCK_FILE} has its cloud folder as the copy of another source"
+        f"{LOCK_FILE} has its destination as the copy of another source"
     ),
     SyncErrorKind.SERVICE_SHARED_UNSAFELY: (
         "another sync writes to its cloud folder, and would delete its files"
-    ),
-    SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED: (
-        "the config does not give the id of the repository at its address"
     ),
     SyncErrorKind.CONFIG_FILE_REFUSED: "a configuration file it needs cannot be used",
     SyncErrorKind.SERVICE_LOCAL_FOLDER: (

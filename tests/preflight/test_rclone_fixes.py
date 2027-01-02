@@ -87,7 +87,7 @@ def _fix(
             invocation=Invocation(),
             identity=IdentityFindings(
                 (),
-                LockUpdate(Lock(), folders=(look,) if look is not None else ()),
+                LockUpdate(Lock(), services=(look,) if look is not None else ()),
             ),
         ),
         refusal_kind=refusal,

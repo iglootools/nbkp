@@ -2037,12 +2037,10 @@ says what to run.
 
 #### Not in Place Yet
 
-Volumes, sync endpoints and cloud folders work as described here. These parts
-are decided and not written:
+Volumes, sync endpoints, cloud folders and repositories work as described here.
+These parts are decided and not written:
 
-- **Of what is on services, the lock has only the cloud folders.**
-  `repository-id` is still in the config, and a source that only has an address,
-  such as a database, has no id.
+- **A source that only has an address,** such as a database, has no id.
 - **An import from a folder that nbkp cannot write to** has no other way yet,
   and so does not run.
 - **Neither command shows the model, the size and the labels of a drive.** See
@@ -2094,12 +2092,20 @@ services:
       id: 2c4e6a80-1b3d-4f5a-9c7e-8d0f2a4b6c8e
       sources:
         - 7f3a1b2c-5d4e-4f60-9a8b-0c1d2e3f4a5b
+  my-repository: # nbkp made up the id, and restic the other one
+    id: 1e3f5a70-8c9d-4b2e-a6f4-7b8c9d0e1f2a
+    repository-id: 90af9a3fe75d0c1f7b2e4a6c8d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a
+    sources:
+      - 7f3a1b2c-5d4e-4f60-9a8b-0c1d2e3f4a5b
 ```
 
 - **The name of the config is the key,** so nbkp knows which id a name should
   have, and that another one is wrong, and not new.
 - **`sources` has ids, and not names.** Renaming the source changes nothing for
   its copies, and replacing it does.
+- **Every `id` is a UUID of nbkp,** so what is a copy of what is a graph of
+  UUIDs. Where nbkp cannot write one, the lock has it next to what tells the
+  place from another one there.
 - **Syncs are not in it,** nor are their filters, `source-subdir`, retention or
   options. They say what to do with the right places, and not which ones these
   are.
@@ -2297,8 +2303,17 @@ file belongs to another config.
     files, or when another sync fills it.
   - **The sentinels of nbkp before the lock** named the syncs, and had no id.
     They count as having none.
-- **A restic or Borg repository** has an id already, which the lock takes. One
-  on a volume is in a sync endpoint, which has its own id too, and the sources.
+- **A repository** has an id of restic already, which is not a UUID. nbkp makes
+  up one, and the lock has both under the name of the service (`Repository`):
+  `id`, and `repository-id` to compare. `check.sh` prints the latter with the
+  first answer of the repository, so nothing more is asked.
+  - **`init` has nothing to do there.** A `repository-id` that the lock does not
+    have is added. Another one is a conflict, which `lock --sync` accepts. The
+    `id` stays, as it is still what the name of the config is for.
+  - **One on a volume is in a sync endpoint,** which has its own id too, and the
+    sources. So the entry of the service only has the two ids.
+  - **Two services can have one repository,** and then the same `id`. A backup
+    only adds to it, so this is no mistake.
 - **Where nothing can be written,** such as a database, a git server or a
   read-only folder, nbkp makes up the id, and the lock has it next to the
   address. An address never has a user name or a password.
@@ -2884,12 +2899,10 @@ wrong password. Why nbkp runs restic itself is in
   gave tells which one it was.
 - **A missing repository is never created**: the address may be wrong, and the
   older snapshots elsewhere. Preflight gives the command.
-- **The id of the repository is in the config** (`repository-id`), and
-  `check.sh` prints the one restic reads. Another id, or none in the config, is
-  an error (`SERVICE_REPOSITORY_NOT_CONFIRMED`) that concerns the syncs of that
-  service only. The config loads without one, as `nbkp services exec` needs it
-  to create the repository. 10 characters are enough, as `restic init` prints no
-  more, and the id guards against mistakes, not against an attacker.
+- **The id of the repository is in [the lock](#on-services)**, and `check.sh`
+  prints the one restic reads. Another id is an error (`SERVICE_ID_CONFLICT`)
+  that concerns the syncs of that service only. It guards against mistakes, not
+  against an attacker.
 - **A repository on a volume is in a sync endpoint**, which the service names,
   and `Config.destination_slug` says it is what the sync writes to. So nbkp
   mounts the drive, checks the sentinel and skips the sync without it, as for

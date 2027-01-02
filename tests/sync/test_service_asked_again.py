@@ -94,7 +94,7 @@ def _run(
             source_endpoint_status=active_src_ep_status(config, sync),
             destination_endpoint_status=None,
             errors=[],
-            folder_id=FOLDER_ID,
+            service_id=FOLDER_ID,
         )
         for slug, sync in config.syncs.items()
     }

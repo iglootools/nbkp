@@ -141,13 +141,13 @@ Every arrow above is a `sync` in
 sync endpoints. nbkp adds one for each folder with in-place snapshots. The steps
 below start from its two files rather than have you retype them.
 
-<!-- BEGIN BACKUP GRAPH: home-hub (config: 7617b28107b54f86, by: iglootools-nbkp tutorial-graphs update) -->
+<!-- BEGIN BACKUP GRAPH: home-hub (config: 00dc5975d3372cef, by: iglootools-nbkp tutorial-graphs update) -->
 
 ![The backup graph of home-hub](../images/backup-graphs/home-hub.svg)
 
 The same graph during a run:
 
-<https://github.com/user-attachments/assets/93d738fe-d0e5-474c-8dd2-8c3c40259b37>
+<https://github.com/user-attachments/assets/7fe266eb-3dfa-45cb-b7cc-697eaa275b6a>
 
 <!-- END BACKUP GRAPH: home-hub -->
 
@@ -543,10 +543,6 @@ nbkp services exec b2-documents -- restic init
 nbkp services exec mega-projects -- restic init
 nbkp credentials keyring-status   # one row per secret, found or missing
 ```
-
-`restic init` prints the id of the repository it creates. Write each one in
-`syncs.yaml`, as the `repository-id` of its service: nbkp backs up to no other
-repository.
 
 To start without the clouds, delete their services and their syncs from
 `syncs.yaml`, and add them back one at a time.

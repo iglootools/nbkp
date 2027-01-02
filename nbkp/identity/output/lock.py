@@ -7,7 +7,7 @@ from rich.text import Text
 
 from nbkp.config import VolumeSlug
 from nbkp.credentials.output import credential_error_message
-from nbkp.identity.lock_handler import FolderAnswer, LockRequest, LockResult
+from nbkp.identity.lock_handler import LockRequest, LockResult, ServiceResult
 from nbkp.identity.lock_update import (
     ChangeKind,
     Leftovers,
@@ -16,7 +16,6 @@ from nbkp.identity.lock_update import (
     SourceConflict,
 )
 from nbkp.identity.look import AWAY, VolumeLook, VolumeLookKind
-from nbkp.identity.output.cloud import folder_conflicts
 from nbkp.identity.output.places import (
     line,
     look_refusal,
@@ -24,6 +23,7 @@ from nbkp.identity.output.places import (
     place_problem,
     titled,
 )
+from nbkp.identity.output.services import service_conflicts, unshareable_with
 from nbkp.identity.places import PlaceStatus
 from nbkp.lockfile import LOCK_FILE
 from nbkp.policy import Severity
@@ -39,7 +39,7 @@ def format_lock_result(
         _volume_lines(look, result, names.get(look.volume_slug, look.volume_slug))
         for look in result.looks
     ]
-    cloud = [_folder_line(folder, result) for folder in result.folders]
+    services = [_service_line(service, result) for service in result.services]
     sources = [
         *(line(Severity.OK, _change(c)) for c in result.update.changes if c.sources),
         *(line(Severity.ERROR, source_conflict(c)) for c in result.update.sources),
@@ -57,7 +57,7 @@ def format_lock_result(
     return Text("\n").join(
         [
             *volumes,
-            *([titled("Cloud folders", cloud)] if cloud else []),
+            *([titled("Services", services)] if services else []),
             *([titled("Destinations", sources)] if sources else []),
             *([titled("Next to the former lock", lost)] if lost else []),
             Text(f"\n{_end(result, request)}"),
@@ -65,33 +65,33 @@ def format_lock_result(
     )
 
 
-def _folder_line(folder: FolderAnswer, result: LockResult) -> Text:
-    look, slug = folder.look, folder.sync_slug
+def _service_line(service: ServiceResult, result: LockResult) -> Text:
+    look, slug = service.look, service.sync_slug
     if look is None:
-        severity = Severity.ERROR if folder.is_refused else Severity.WARNING
-        return line(severity, f"{slug}: {_unanswered(folder)}")
-    conflicts = [c for c in result.update.folders if c.sync_slug == slug]
+        severity = Severity.ERROR if service.is_refused else Severity.WARNING
+        return line(severity, f"{slug}: {_unanswered(service)}")
+    conflicts = [c for c in result.update.services if c.sync_slug == slug]
     if conflicts:
-        return line(Severity.ERROR, "; ".join(folder_conflicts(conflicts)))
-    changes = [c for c in result.update.changes if c.name == look.folder]
+        return line(Severity.ERROR, "; ".join(service_conflicts(conflicts)))
+    changes = [c for c in result.update.changes if c.name == look.end]
     said = [_change(change) for change in changes if not change.sources]
     return line(
         Severity.OK,
-        f"{slug}: {said[0] if said else f'{look.folder}, as the lock has it'}",
+        f"{slug}: {said[0] if said else f'{look.end}, as the lock has it'}",
     )
 
 
-def _unanswered(folder: FolderAnswer) -> str:
-    if folder.credential_error is not None:
-        return credential_error_message(folder.credential_error)
-    elif folder.is_refused:
-        said = folder.answer.detail or "no reason was given"
+def _unanswered(service: ServiceResult) -> str:
+    if service.credential_error is not None:
+        return credential_error_message(service.credential_error)
+    elif service.is_refused:
+        said = service.answer.detail or "no reason was given"
         return (
-            f"its cloud folder could not be looked at: {said}. `nbkp preflight"
+            f"its service could not be looked at: {said}. `nbkp preflight"
             " troubleshoot` shows how to fix it"
         )
     else:
-        return "skipped: its service, or the host that runs it, does not answer"
+        return "skipped: its service, its drive or the host that runs it is not there"
 
 
 def _volume_lines(look: VolumeLook, result: LockResult, name: str) -> Text:
@@ -198,18 +198,16 @@ def lock_json(result: LockResult, request: LockRequest) -> dict[str, object]:
             }
             for look in result.looks
         ],
-        "cloud_folders": [
+        "services": [
             {
-                "sync": folder.sync_slug,
-                "status": folder.look.found.status if folder.look is not None else None,
-                "folder": str(folder.look.folder) if folder.look is not None else None,
-                "detail": _unanswered(folder) if folder.look is None else None,
-                "cannot_share_with": [
-                    other
-                    for other, _ in (folder.look.unshareable if folder.look else ())
-                ],
+                "sync": service.sync_slug,
+                "status": look.found.status if look is not None else None,
+                "name": str(look.end) if look is not None else None,
+                "detail": _unanswered(service) if look is None else None,
+                "cannot_share_with": unshareable_with(look),
             }
-            for folder in result.folders
+            for service in result.services
+            for look in (service.look,)
         ],
         "changes": [
             {"kind": c.kind, "name": str(c.name), "sources": list(c.sources)}
@@ -260,6 +258,11 @@ def _named(left: Leftovers) -> str:
             ),
             *([f"cloud folders {_listed(left.folders)}"] if left.folders else []),
             *(
+                [f"repositories {_listed(left.repositories)}"]
+                if left.repositories
+                else []
+            ),
+            *(
                 [
                     f"sources of {_listed(left.sources)} that no sync copies there",
                 ]
@@ -277,6 +280,7 @@ def leftovers_json(left: Leftovers, *, dry_run: bool = False) -> dict[str, objec
         "volumes": list(left.volumes),
         "sync_endpoints": list(left.endpoints),
         "cloud_folders": [str(folder) for folder in left.folders],
+        "repositories": [str(repository) for repository in left.repositories],
         "sources": {
             str(slug): [str(place_id) for place_id in gone]
             for slug, gone in left.sources.items()

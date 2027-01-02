@@ -24,6 +24,7 @@ from nbkp.lockfile import Lock
 from nbkp.preflight.status.result import PreflightResult
 from nbkp.preflight.testkit.common import assemble_preflight_result, demo_ssh_statuses
 from nbkp.preflight.testkit.troubleshoot.host_tools import (
+    ANOTHER_REPOSITORY,
     BTRFS_NOT_DETECTED,
     CONFIG_FILE_REFUSED,
     CREDENTIAL_MISSING,
@@ -35,7 +36,6 @@ from nbkp.preflight.testkit.troubleshoot.host_tools import (
     RSYNC_TOO_OLD,
     SERVICE_LOCAL_FOLDER,
     SERVICE_REFUSED,
-    SERVICE_REPOSITORY_NOT_CONFIRMED,
     SERVICE_UNAVAILABLE,
     TOOLS_MISSING,
 )
@@ -150,7 +150,7 @@ SCENARIOS: tuple[Scenario, ...] = (
     ENGINE_EXTRA_MISSING,
     SERVICE_LOCAL_FOLDER,
     SERVICE_REFUSED,
-    SERVICE_REPOSITORY_NOT_CONFIRMED,
+    ANOTHER_REPOSITORY,
     BTRFS_NOT_DETECTED,
     BTRFS_MOUNT_ISSUES,
     TOOLS_MISSING,
@@ -288,7 +288,7 @@ def troubleshoot_data(config: Config) -> PreflightResult:
             LockUpdate(
                 Lock(),
                 places=tuple(c for r in results for c in r.place_conflicts),
-                folders=tuple(c for r in results for c in r.folder_conflicts),
+                services=tuple(c for r in results for c in r.service_conflicts),
                 sources=tuple(c for r in results for c in r.source_conflicts),
             ),
         ),

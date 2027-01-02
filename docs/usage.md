@@ -951,12 +951,12 @@ bucket of Backblaze B2, or of any storage with an S3 API:
 
 5. Create the repository, once: `nbkp services exec docs-cloud -- restic init`.
 
-6. Write the id that it prints in the service, in quotes:
-   `repository-id: "90af9a3fe7"`. nbkp backs up to no other repository, so an
-   address that leads elsewhere stops the sync. For a repository that exists,
-   `nbkp preflight troubleshoot` prints the line to add.
+6. Run `nbkp preflight check`, which opens it.
 
-7. Run `nbkp preflight check`, which opens it.
+The first run records the id of the repository in `nbkp.lock`. nbkp then backs
+up to no other one, so an address that leads elsewhere stops the sync. If you
+replace the repository, accept the new one with
+`nbkp lock --sync docs-to-cloud`.
 
 **With B2, use its S3 API as above**, as restic recommends, rather than an
 address that starts with `b2:`. What restic deletes there is only hidden: set
@@ -975,8 +975,7 @@ drive, and skips the sync when it is absent. The repository is the directory
 `repository` of that endpoint
 ([example](config-reference.md#a-repository-on-a-volume)). To create the
 repository, run `nbkp preflight troubleshoot` with the drive connected. It
-prints the commands, which mount the drive first. The service needs the
-`repository-id` here too.
+prints the commands, which mount the drive first.
 
 ### Databases
 
@@ -1832,7 +1831,7 @@ the syncs would do:
 
 | What is there | What to do |
 |---|---|
-| a drive or a folder with another id than in the lock | Mount the right drive, or correct the config. If it is meant, `nbkp lock --volume <volume>` or `--sync <sync>` |
+| a drive, a folder or a repository with another id than in the lock | Mount the right drive, or correct the config. If it is meant, `nbkp lock --volume <volume>` or `--sync <sync>` |
 | a destination that would become the copy of something else | Correct the config. If it is meant, `nbkp lock --sync <sync>` |
 | a drive or a folder without an id | [`nbkp init`](#what-has-to-be-named) |
 | another volume or folder of the config, by its id | Correct the config, as two paths may be swapped. If it is a copy of the other one, delete its `.nbkp-*` files. No option accepts it |

@@ -25,10 +25,11 @@ from nbkp.config import (
 )
 from nbkp.config.output import endpoint_path
 from nbkp.fsprotocol import LATEST_LINK
+from nbkp.identity.cloud import FolderLook
 from nbkp.identity.output.cloud import shared_unsafely_message
 from nbkp.lockfile import LOCK_FILE
 from nbkp.preflight.output.identity import (
-    folder_conflict_message,
+    service_conflict_message,
     source_conflict_message_of,
 )
 from nbkp.preflight.output.remediation.common import (
@@ -57,7 +58,6 @@ from nbkp.syncengine.rclone.mega import reach_command
 from nbkp.syncengine.service import RefusalKind
 from nbkp.syncengine.versions import OutdatedProgram
 
-_SHORT_ID_LENGTH = 10
 """The characters of the id of a repository that ``restic init`` prints."""
 
 
@@ -125,23 +125,12 @@ def format_sync_error_fix(
                 *_service_refused_fix(sync, refusal_kind, ctx),
             ]
         case SyncErrorKind.SERVICE_ID_CONFLICT:
-            message = folder_conflict_message(ctx.identity, sync.slug)
-            return [format_line(FIX, f"{message}."), _until_then()]
+            return [*_service_conflict_fix(sync, ctx), _until_then()]
         case SyncErrorKind.SERVICE_SOURCE_CONFLICT:
             message = source_conflict_message_of(ctx.identity, sync, ctx.config)
             return [format_line(FIX, f"{message}."), _until_then()]
         case SyncErrorKind.SERVICE_SHARED_UNSAFELY:
             return [*_shared_unsafely_fix(sync, ctx), _until_then()]
-        case SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED:
-            return [
-                *_repository_not_confirmed_fix(
-                    sync,
-                    refusal_kind,
-                    service_refusal,
-                    ctx,
-                ),
-                _until_then(),
-            ]
         case SyncErrorKind.CONFIG_FILE_REFUSED:
             return [
                 *_config_file_fix(refusal_kind, service_refusal),
@@ -224,48 +213,28 @@ def _until_then() -> Padding:
     )
 
 
-def _repository_not_confirmed_fix(
-    sync: BaseSyncConfig,
-    kind: RefusalKind,
-    found_id: str,
-    ctx: TroubleshootContext,
-) -> Lines:
-    """Return the fix for a repository, *found_id*, that the config does not name."""
-    if not isinstance(sync, ResticSyncConfig):
-        return []
-    service = ctx.config.service_of(sync, ResticService)
-    match kind:
-        case RefusalKind.ANOTHER_REPOSITORY:
-            problem = (
-                f" is not the repository {service.repository_id} that the config names:"
-                " its id is another one. Correct the `repository` of the service"
-                f" {service.slug}. If you replaced the repository on purpose, look at"
-                " the snapshots of the new one:"
-            )
-        case _:
-            problem = (
-                f" opens, but the service {service.slug} does not say which repository"
-                " to expect there, and nbkp could not tell a wrong address. Check that"
-                " it is the right one, from its snapshots. A new one has none:"
-            )
+def _service_conflict_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
+    """Return the fix for what *sync* has on its service, and is not what it was."""
     return [
-        format_line(FIX, ctx.config.repository_address(service), problem),
-        *_mount_first(sync, ctx),
-        format_command(_restic_command(sync, ctx, "snapshots")),
-        format_line(FIX, f"Then write its id in the service {service.slug}:"),
-        format_line(STEP, _repository_id_line(found_id)),
+        format_line(FIX, f"{service_conflict_message(ctx.identity, sync.slug)}."),
+        *(
+            [
+                format_line(FIX, "Its snapshots tell which repository it is:"),
+                *_mount_first(sync, ctx),
+                format_command(_restic_command(sync, ctx, "snapshots")),
+            ]
+            if isinstance(sync, ResticSyncConfig)
+            else []
+        ),
     ]
-
-
-def _repository_id_line(repository_id: str) -> str:
-    """Return the line of the config for *repository_id*, as short as restic has it."""
-    return f'repository-id: "{repository_id[:_SHORT_ID_LENGTH]}"'
 
 
 def _shared_unsafely_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
     """Return the fix for the other syncs that write to the cloud folder of *sync*."""
-    look = ctx.identity.folder_conflict(sync.slug) if ctx.identity is not None else None
-    if look is None:
+    look = (
+        ctx.identity.service_conflict(sync.slug) if ctx.identity is not None else None
+    )
+    if not isinstance(look, FolderLook):
         return []
     others = ", ".join(other for other, _ in look.unshareable)
     return [

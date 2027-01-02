@@ -61,13 +61,13 @@ older versions.
 There is no salt to make up: restic generates its own, and keeps it in the
 repository.
 
-<!-- BEGIN BACKUP GRAPH: documents-to-mega-restic (config: 3145863ee43f611f, by: iglootools-nbkp tutorial-graphs update) -->
+<!-- BEGIN BACKUP GRAPH: documents-to-mega-restic (config: 11d62582a71e9b44, by: iglootools-nbkp tutorial-graphs update) -->
 
 ![The backup graph of documents-to-mega-restic](../images/backup-graphs/documents-to-mega-restic.svg)
 
 The same graph during a run:
 
-<https://github.com/user-attachments/assets/8ffd821b-dffc-45c6-a6d4-0f729a5e706f>
+<https://github.com/user-attachments/assets/b2046f4d-cf96-43c6-96d9-3daa7a0bc0f6>
 
 <!-- END BACKUP GRAPH: documents-to-mega-restic -->
 
@@ -183,14 +183,12 @@ curl -fsSL --remote-name-all --output-dir ~/.config/nbkp \
 `disks.yaml` says where your documents are: the `Documents` folder of your home
 folder.
 
-`syncs.yaml` needs no change until step 7. It names the secrets, and never holds
-them:
+`syncs.yaml` needs no change. It names the secrets, and never holds them:
 
 ```yaml
 mega-documents:
   type: restic
   repository: rclone:mega:documents # the folder documents of the remote mega
-  repository-id: "90af9a3fe7" # yours comes in step 7
   credential-id: documents-restic # the password of step 3
   credentials:
     RCLONE_CONFIG_PASS: rclone-config # the password of step 4
@@ -241,18 +239,12 @@ irrecoverably lost.
 ```
 
 nbkp gave restic the password from your keyring, so restic did not ask for it.
-**Write the id it printed**, here `90af9a3fe7`, in the service in `syncs.yaml`:
 
-```yaml
-  repository-id: "90af9a3fe7"
-```
+The first run records the id of the repository in `nbkp.lock` too. So if the
+address ever leads to another one, the sync stops and says so, instead of
+starting a second history there.
 
-nbkp compares it with the repository at the address before each backup. So if
-the address ever leads to another repository, the sync stops and says so,
-instead of starting a second history there. Keep the quotes: some ids look like
-numbers.
-
-Then check everything, without copying anything:
+Check everything, without copying anything:
 
 ```bash
 nbkp preflight check

@@ -7,6 +7,7 @@ from nbkp.config import (
     BaseSyncConfig,
     Config,
     RcloneSyncConfig,
+    RepositorySyncConfig,
     SyncEndpointSlug,
     SyncSlug,
     VolumeSlug,
@@ -23,12 +24,19 @@ class Scope:
     """Those whose needs count: the enabled ones, and those that were named."""
     cloud_syncs: tuple[RcloneSyncConfig, ...]
     """Those whose cloud folder to look at."""
+    repository_syncs: tuple[RepositorySyncConfig, ...] = ()
+    """Those whose repository to look at."""
     named_volumes: frozenset[VolumeSlug] = frozenset()
     named_endpoints: frozenset[SyncEndpointSlug] = frozenset()
     """Those of the named syncs, and those on the named volumes."""
     synced_endpoints: frozenset[SyncEndpointSlug] = frozenset()
     """Those of the named syncs."""
     named_syncs: frozenset[SyncSlug] = frozenset()
+
+    @property
+    def service_syncs(self) -> tuple[RcloneSyncConfig | RepositorySyncConfig, ...]:
+        """Return those that use a place on a service that has an id."""
+        return (*self.cloud_syncs, *self.repository_syncs)
 
 
 def scope_of(
@@ -44,13 +52,14 @@ def scope_of(
     """
     needed = [s for s in config.syncs.values() if s.enabled or s.slug in syncs]
     used = {e.slug: e.volume for sync in needed for e in config.endpoints_of(sync)}
-    cloud_syncs = _cloud_syncs(needed, config)
+    cloud_syncs, repository_syncs = _cloud_syncs(needed, config), _repository(needed)
     if not volumes and not syncs:
         return Scope(
             volumes=tuple(config.volumes),
             endpoints=frozenset(used),
             syncs=tuple(needed),
             cloud_syncs=cloud_syncs,
+            repository_syncs=repository_syncs,
         )
     chosen = config.with_in_place_snapshots_of(list(syncs))
     of_syncs = {e.slug for s in chosen for e in config.endpoints_of(config.syncs[s])}
@@ -62,6 +71,7 @@ def scope_of(
         endpoints=endpoints,
         syncs=tuple(needed),
         cloud_syncs=tuple(s for s in cloud_syncs if s.slug in syncs),
+        repository_syncs=tuple(s for s in repository_syncs if s.slug in syncs),
         named_volumes=frozenset(volumes),
         named_endpoints=endpoints,
         synced_endpoints=frozenset(of_syncs),
@@ -86,7 +96,14 @@ def scope_of_run(config: Config, syncs: Collection[SyncSlug] | None) -> Scope:
         endpoints=frozenset(used),
         syncs=tuple(running),
         cloud_syncs=_cloud_syncs(running, config),
+        repository_syncs=_repository(running),
     )
+
+
+def _repository(
+    syncs: Collection[BaseSyncConfig],
+) -> tuple[RepositorySyncConfig, ...]:
+    return tuple(sync for sync in syncs if isinstance(sync, RepositorySyncConfig))
 
 
 def _cloud_syncs(

@@ -5,9 +5,9 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 from uuid import UUID
 
-from nbkp.config import BaseSyncConfig, Config, RcloneSyncConfig, ServiceSlug, SyncSlug
+from nbkp.config import Config, RcloneSyncConfig, ServiceSlug, SyncSlug
 from nbkp.identity.places import FoundPlace, identify
-from nbkp.lockfile import CloudFolder, EndSlug, Lock
+from nbkp.lockfile import CloudFolder, Lock
 from nbkp.syncengine.rclone.check import sentinel_name
 from nbkp.syncengine.rclone.engine import is_export, remote_path, service_of
 from nbkp.syncengine.rclone.sharing import (
@@ -33,9 +33,14 @@ class FolderLook:
     """The other syncs that write there, and cannot together with this one."""
 
     @property
-    def is_conflict(self) -> bool:
-        """Return whether the sync may not use the folder before a person handled it."""
-        return self.found.is_conflict or bool(self.unshareable)
+    def end(self) -> CloudFolder:
+        """Return what the lock has it under."""
+        return self.folder
+
+    @property
+    def is_mistake(self) -> bool:
+        """Return whether only the config can be wrong, so that nobody can accept it."""
+        return bool(self.unshareable)
 
 
 def folder_of(sync: RcloneSyncConfig, config: Config) -> CloudFolder:
@@ -43,22 +48,6 @@ def folder_of(sync: RcloneSyncConfig, config: Config) -> CloudFolder:
     # Not without a leading slash, which leads elsewhere on a service such as SFTP.
     path = posixpath.normpath(sync.path) if sync.path else ""
     return CloudFolder(ServiceSlug(service_of(sync, config).slug), path)
-
-
-def source_end(sync: BaseSyncConfig, config: Config) -> EndSlug | None:
-    """Return what *sync* copies from, if it is something that can have an id."""
-    slug = config.source_slug(sync)
-    if slug is None and isinstance(sync, RcloneSyncConfig):
-        return folder_of(sync, config)
-    return slug
-
-
-def destination_end(sync: BaseSyncConfig, config: Config) -> EndSlug | None:
-    """Return what *sync* copies to, if it is something that can have an id."""
-    slug = config.destination_slug(sync)
-    if slug is None and isinstance(sync, RcloneSyncConfig):
-        return folder_of(sync, config)
-    return slug
 
 
 def tell_folder(

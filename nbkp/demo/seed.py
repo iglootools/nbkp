@@ -661,14 +661,12 @@ def _extend(
     """Return *chain* with *parts*, once what they need on the storage host is there."""
     storage = containers.storage
     _start_services(storage, parts, steps)
+    if GraphPart.RESTIC in parts:
+        with steps.run(_CREATE_REPOSITORY):
+            create_restic_repository(storage, restic_repository(privileged=privileged))
     return extend_chain_config(
         chain,
         parts,
-        repository_id=(
-            _create_repository(storage, steps, privileged=privileged)
-            if GraphPart.RESTIC in parts
-            else None
-        ),
         drives=(
             _create_drives(storage, steps)
             if GraphPart.DRIVES in parts and privileged
@@ -690,19 +688,6 @@ def _start_services(
         if part in parts:
             with steps.run(step):
                 start(storage)
-
-
-def _create_repository(
-    storage: SshEndpoint,
-    steps: _Steps,
-    *,
-    privileged: bool,
-) -> str:
-    with steps.run(_CREATE_REPOSITORY):
-        return create_restic_repository(
-            storage,
-            restic_repository(privileged=privileged),
-        )
 
 
 def _create_drives(storage: SshEndpoint, steps: _Steps) -> DriveUuids:
