@@ -2387,13 +2387,12 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
   succeeds. With it, rclone refuses to start from a symlink, so the script
   resolves `latest` first.
 
-- **An export of a `source-subdir` fails when that is missing or empty.** The
-  sentinel only proves that the endpoint is there. A part of it that was moved
-  away would otherwise delete the copy.
+- **An empty source empties the other side**, as `rclone sync` does. What tells
+  that a source is the right one is its sentinel, and not its files. An import
+  has none yet, and some storage, such as S3, shows a folder that does not exist
+  as an empty one: there, a wrong `path` deletes what was imported.
 
-- **An import lists its folder first** and fails when that is empty. On most
-  cloud storage a folder that does not exist looks like an empty one, and
-  matching it would delete the whole copy.
+- **A missing `source-subdir` fails the export**, as the script cannot enter it.
 
 - **No hard-link destination**, since rclone may change files in place
   ([why](#why-some-engines-cannot-write-into-hard-link-snapshots)).

@@ -11,6 +11,7 @@ what an existing one needs of a host. How the existing ones work is in
 - [Before writing it](#before-writing-it)
   - [Check whether a command sync is enough](#check-whether-a-command-sync-is-enough)
   - [Decide what the tool may do to the destination](#decide-what-the-tool-may-do-to-the-destination)
+  - [Leave what a source holds to the user](#leave-what-a-source-holds-to-the-user)
   - [Reach data on a volume through a sync endpoint only](#reach-data-on-a-volume-through-a-sync-endpoint-only)
 - [Code](#code)
   - [Update every place a sync engine reaches](#update-every-place-a-sync-engine-reaches)
@@ -41,11 +42,24 @@ has to follow.
 |---|---|
 | Can it edit in place a file that a previous run wrote? | Then [no hard-link destination](../internals.md#why-some-engines-cannot-write-into-hard-link-snapshots): refuse it in the config, in `nbkp/config/protocol/config.py`, and add the row to that table |
 | Can it delete the [sentinels](../domain.md#sentinels-presence-is-proven)? | Then exclude them, and run it through `_step_keeping_sentinels`, in `nbkp/sync/modes/transfer.py` |
-| Does it delete what its source lacks? | Then refuse two syncs into one place, and an empty source. On a service, also [mark the folder](../domain.md#the-folder-of-a-sync-on-a-service) with the name of its sync |
+| Does it delete what its source lacks? | Then refuse two syncs into one place. On a service, also [mark the folder](../domain.md#the-folder-of-a-sync-on-a-service) with the name of its sync |
 | Does it need a secret? | Then pass it as one of the `secrets` of `run_on_host`, in `nbkp/syncengine/host.py`, which masks it in the output. Never as an argument, which other users of the host can read |
 | Does it need a configuration file of this machine? | Then pass it as one of the `files` of `run_on_host`, which deletes the copy afterwards. Refuse one that holds secrets in clear, and one that the tool changes, since the change is lost |
 
 **Why:** each of these loses backups or leaks a secret without an error.
+
+**Not checked:** judgement.
+
+### Leave what a source holds to the user
+
+Do not refuse a source because it is empty, or because of its files. Its
+[sentinel](../domain.md#sentinels-presence-is-proven) tells that it is the right
+one. When the tool itself reports an error or an incomplete backup, fail the
+sync, and delete no older backup.
+
+**Why:** an empty folder can be what the user wants, and a wrong one can have
+files. So the files prove nothing, and each engine would guess in its own way.
+Looking for mistakes in backups is not for a sync to do.
 
 **Not checked:** judgement.
 
