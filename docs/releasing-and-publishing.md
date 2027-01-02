@@ -86,10 +86,15 @@ Once it prints `200`:
 the latest release. It logs in with the workflow's own token, so there is no
 secret to keep.
 
-**Make the package public once**, after its first publish: GitHub creates it
-private, and no workflow can change that. It is in the settings of the package,
-under
-[the packages of iglootools](https://github.com/orgs/iglootools/packages).
+The image has to be public, or only people with access to it can run the demo.
+GitHub creates an image private and has no API to change that, so it was made
+public by hand, once. `public-images` in [pyproject.toml](../pyproject.toml)
+lists it, and this fails if it ever stops being public, with the links to the
+settings to change:
+
+```bash
+uv run --no-sync iglootools repo github-settings apply -n
+```
 
 To try a change to the image, build it from your clone with
 [docker-bake.hcl](../docker-bake.hcl), and run either demo:

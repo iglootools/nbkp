@@ -593,6 +593,10 @@ lint-exclude = ["marketing/**"]
 [tool.iglootools.demo]
 apt-packages = []
 
+[tool.iglootools.github]
+# What demo/compose.yaml runs, published by publish-demo-image.yml.
+public-images = ["nbkp-demo"]
+
 # GitHub is often short of Macs with Apple silicon. A run that got one and failed is left alone.
 [tool.iglootools.workflows.retry.test-macos]
 when = "no-runner"
