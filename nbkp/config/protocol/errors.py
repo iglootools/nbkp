@@ -28,6 +28,8 @@ class ConfigValidationErrorKind(StrEnum):
     RETENTION_WITHOUT_RULE = auto()
     RETENTION_RULE_OF_ANOTHER_TOOL = auto()
     RESTIC_WITHIN_IN_WEEKS = auto()
+    RESTIC_WHOSE_SNAPSHOTS = auto()
+    RESTIC_FIELD_OF_ANOTHER_WAY = auto()
     TWO_KINDS_OF_SNAPSHOTS = auto()
     IN_PLACE_SNAPSHOTS_SLUG_TAKEN = auto()
     IN_PLACE_SNAPSHOTS_NOT_HIDDEN = auto()

@@ -347,10 +347,11 @@ def _transfer_summary(
                 dest_suffix=dest_suffix,
             )
         case ResticSyncConfig():
-            return restic.describe_backup(
+            return restic.describe_transfer(
                 sync,
                 config,
                 resolved_endpoints=resolved_endpoints,
+                dest_suffix=dest_suffix,
             )
         case RcloneSyncConfig():
             return rclone.describe_transfer(

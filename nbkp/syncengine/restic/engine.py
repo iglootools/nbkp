@@ -1,4 +1,4 @@
-"""Backing up a sync endpoint to a restic repository."""
+"""Backing up a sync endpoint to a restic repository, and restoring it."""
 
 import re
 import subprocess
@@ -9,6 +9,7 @@ from nbkp.config import (
     ResticRetentionConfig,
     ResticService,
     ResticSyncConfig,
+    SyncSlug,
     system_files_anywhere,
     system_files_at_root,
 )
@@ -16,10 +17,12 @@ from nbkp.credentials import CredentialFn, no_credential_fn
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.syncengine.host import host_suffix, host_volume, run_on_host
+from nbkp.syncengine.paths import resolve_destination_path
 from nbkp.syncengine.process import ProcessRunner, run_local_process
 from nbkp.syncengine.repository import (
     ask_repository,
     backed_up_directory,
+    endpoint_of,
     is_whole_volume,
     reads_snapshot,
     through_rclone,
@@ -70,9 +73,9 @@ def required_programs(sync: ResticSyncConfig, config: Config) -> tuple[str, ...]
     return (PROGRAM, *(("rclone",) if through_rclone(address) else ()))
 
 
-def snapshot_tag(sync: ResticSyncConfig) -> str:
-    """Return the tag by which restic finds the snapshots of *sync* again."""
-    return f"nbkp:{sync.slug}"
+def snapshot_tag(slug: SyncSlug) -> str:
+    """Return the tag by which restic finds the snapshots of the sync *slug* again."""
+    return f"nbkp:{slug}"
 
 
 def _own_excludes(sync: ResticSyncConfig, config: Config) -> list[str]:
@@ -95,8 +98,9 @@ def _own_excludes(sync: ResticSyncConfig, config: Config) -> list[str]:
 def _options(sync: ResticSyncConfig, config: Config) -> list[str]:
     # Each snapshot of a source has new inodes or change times, by which restic would
     # take every file for a changed one, and read it again.
+    is_backup = not is_restore(sync, config)
     return [
-        *(["--ignore-inode"] if reads_snapshot(sync, config) else []),
+        *(["--ignore-inode"] if is_backup and reads_snapshot(sync, config) else []),
         # First, as the last pattern that matches wins.
         *(f"--exclude={p}" for p in (*_own_excludes(sync, config), *sync.exclude)),
         *sync.options,
@@ -113,22 +117,46 @@ def retention_options(rules: ResticRetentionConfig | None) -> list[str]:
     ]
 
 
-def describe_backup(
+def is_restore(sync: ResticSyncConfig, config: Config) -> bool:
+    """Return whether *sync* reads the repository, rather than writes to it."""
+    return sync.source in config.services
+
+
+def _restored_directory(
+    sync: ResticSyncConfig,
+    config: Config,
+    dest_suffix: str | None,
+) -> str:
+    slug = endpoint_of(sync, config).slug
+    return resolve_destination_path(slug, config, dest_suffix)
+
+
+def describe_transfer(
     sync: ResticSyncConfig,
     config: Config,
     *,
     resolved_endpoints: ResolvedEndpoints,
+    dest_suffix: str | None = None,
 ) -> tuple[str, ...]:
     """
-    Return what a run backs up, and where, in lines for a person.
+    Return what a run backs up or restores, and where, in lines for a person.
 
     The command itself carries a whole script, and would tell nobody anything.
     """
-    source = backed_up_directory(sync, config)
     host = host_suffix(sync, config, resolved_endpoints)
     repository = config.repository_address(_service(sync, config))
+    if is_restore(sync, config):
+        directory = _restored_directory(sync, config, dest_suffix)
+        part = f"{sync.source_subdir} in " if sync.source_subdir is not None else ""
+        first = (
+            f"make {directory}{host} match {part}the latest snapshot of"
+            f" {sync.snapshots_of} in {repository} with restic"
+        )
+    else:
+        source = backed_up_directory(sync, config)
+        first = f"back up {source}{host} to {repository} with restic"
     return (
-        f"back up {source}{host} to {repository} with restic",
+        first,
         *(f"without {pattern}" for pattern in sync.exclude),
         *(f"with {option}" for option in sync.options),
         *(
@@ -139,11 +167,52 @@ def describe_backup(
     )
 
 
-def back_up(
+def _backup_command(
+    sync: ResticSyncConfig,
+    config: Config,
+    *,
+    dry_run: bool,
+) -> list[str]:
+    return script_command(
+        _PACKAGE,
+        "backup.sh",
+        "preview" if dry_run else "run",
+        config.repository_address(_service(sync, config)),
+        backed_up_directory(sync, config),
+        # Not the name of the host, which changes with the network on a laptop.
+        endpoint_of(sync, config).volume,
+        snapshot_tag(sync.slug),
+        " ".join(retention_options(sync.retention_rules)),
+        *_options(sync, config),
+    )
+
+
+def _restore_command(
+    sync: ResticSyncConfig,
+    config: Config,
+    dest_suffix: str | None,
+    *,
+    dry_run: bool,
+) -> list[str]:
+    return script_command(
+        _PACKAGE,
+        "restore.sh",
+        "preview" if dry_run else "run",
+        config.repository_address(_service(sync, config)),
+        _restored_directory(sync, config, dest_suffix),
+        # Validation: a restore has it.
+        snapshot_tag(sync.snapshots_of or sync.slug),
+        sync.source_subdir or "",
+        *_options(sync, config),
+    )
+
+
+def transfer(
     sync: ResticSyncConfig,
     config: Config,
     *,
     dry_run: bool = False,
+    dest_suffix: str | None = None,
     on_output: Callable[[str], None] | None = None,
     resolved_endpoints: ResolvedEndpoints,
     credential_fn: CredentialFn = no_credential_fn,
@@ -152,26 +221,18 @@ def back_up(
     """
     Add a snapshot of the source of *sync* to its repository, and delete old ones.
 
-    It runs on the host that holds the source, with that host's restic. *dry_run* only
-    has restic say what it would do.
+    Or make its destination match the latest snapshot of another sync. It runs on the
+    host that holds the endpoint, with that host's restic. *dry_run* only has restic say
+    what it would do. *dest_suffix* is where a snapshot mode has a restore write.
 
     Raises the :class:`~nbkp.credentials.CredentialError` of a secret that cannot be
     retrieved, before anything runs.
     """
     service = _service(sync, config)
     return run_on_host(
-        script_command(
-            _PACKAGE,
-            "backup.sh",
-            "preview" if dry_run else "run",
-            config.repository_address(_service(sync, config)),
-            backed_up_directory(sync, config),
-            # Not the name of the host, which changes with the network on a laptop.
-            config.sync_endpoints[sync.source].volume,
-            snapshot_tag(sync),
-            " ".join(retention_options(sync.retention_rules)),
-            *_options(sync, config),
-        ),
+        _restore_command(sync, config, dest_suffix, dry_run=dry_run)
+        if is_restore(sync, config)
+        else _backup_command(sync, config, dry_run=dry_run),
         host_volume(sync, config),
         on_output=on_output,
         resolved_endpoints=resolved_endpoints,

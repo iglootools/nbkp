@@ -105,9 +105,10 @@ order for that:
 home: encrypted, with its history, on a storage you do not have to trust. nbkp
 unlocks the drive that the files are on, checks that it is the right one, and
 gives restic its password and the keys of the storage. The same run makes the
-copies at home, which are faster to restore from. To
-[check or restore](usage.md#use-a-service-by-hand) a repository, run restic
-itself: nbkp does neither, and restic needs no nbkp.
+copies at home, which are faster to restore from. nbkp can also restore the
+latest snapshot to a folder. To
+[check a repository, or restore an older snapshot](usage.md#use-a-service-by-hand),
+run restic itself: restic needs no nbkp.
 
 ### What nbkp leaves to you and your tools
 

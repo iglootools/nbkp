@@ -13,7 +13,6 @@ from uuid import UUID
 from nbkp.config import (
     Config,
     InPlaceSnapshotSyncConfig,
-    RepositorySyncConfig,
     SyncEndpoint,
     SyncEndpointSlug,
     Volume,
@@ -282,7 +281,7 @@ def _endpoint_steps(endpoint: SyncEndpoint, scope: Scope, config: Config) -> lis
         endpoint,
         is_source=is_source,
         # Nothing that is next to a repository is deleted, nor what is in it.
-        keeps_files=all(isinstance(s, RepositorySyncConfig) for s in writing),
+        keeps_files=all(s.destination in config.services for s in writing),
         captured_by=captured_by,
     )
 

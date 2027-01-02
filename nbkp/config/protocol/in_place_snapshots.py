@@ -118,14 +118,15 @@ def resolve_in_place_snapshots(
     endpoints: Mapping[SyncEndpointSlug, SyncEndpoint],
     syncs: Mapping[SyncSlug, BaseSyncConfig],
     destination_of: Callable[[BaseSyncConfig], SyncEndpointSlug | None],
+    repositories: Collection[SyncEndpointSlug],
 ) -> list[InPlaceSnapshots]:
     """
     Return the snapshots of each sync endpoint that asks for some, or whose volume does.
 
     Whether a sync writes the endpoint makes no difference. One with ``snapshots`` has a
     history already. What a volume asks for leaves out a folder that is only read by
-    syncs that need the original (see ``reads_in_place_snapshots``), and one whose
-    content has a history of its own (see ``keeps_history``).
+    syncs that need the original (see ``reads_in_place_snapshots``), and one of
+    *repositories*, whose content has a history of its own.
     """
     users = {
         slug: [
@@ -147,13 +148,7 @@ def resolve_in_place_snapshots(
         if endpoint.snapshots is None
         and (
             endpoint.in_place_snapshots is not None
-            or not (
-                _only_original_read(slug, users[slug])
-                or any(
-                    sync.keeps_history and destination_of(sync) == slug
-                    for sync in users[slug]
-                )
-            )
+            or not (slug in repositories or _only_original_read(slug, users[slug]))
         )
         if (settings := _settings_of(endpoint, volume_settings[endpoint.volume]))
         is not None

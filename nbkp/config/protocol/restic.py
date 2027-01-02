@@ -1,7 +1,7 @@
 """The config models of a restic sync, and of which of its snapshots to keep."""
 
 import re
-from typing import Annotated, ClassVar, Literal, Self
+from typing import Annotated, ClassVar, Literal, Self, override
 
 from pydantic import AfterValidator, Field, model_validator
 
@@ -10,6 +10,8 @@ from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 from nbkp.config.protocol.repository import RepositorySyncConfig
 from nbkp.config.protocol.retention import PeriodCount, refuse_rules_of_other_tools
 from nbkp.config.protocol.routes import Route, Unserviced
+from nbkp.config.protocol.slugs import SyncEndSlug, SyncSlug
+from nbkp.config.protocol.subdir import Subdir
 
 # One item for each option, so that no item can be taken for a path to back up.
 _OPTION = re.compile(r"--(?P<name>[a-z0-9][a-z0-9-]*)(=.*)?", re.DOTALL)
@@ -20,7 +22,8 @@ _RESERVED_OPTION = re.compile(
     r"repo|repository-file|password-(file|command)|insecure-no-password|key-hint"
     r"|dry-run|no-lock|json|quiet|help"
     r"|host|tag|group-by|parent|time|ignore-(inode|ctime)|stdin.*"
-    r"|i?exclude(-file)?|files-from(-raw|-verbatim)?",
+    r"|i?exclude(-file)?|files-from(-raw|-verbatim)?"
+    r"|target|delete|i?include(-file)?",
 )
 
 
@@ -111,13 +114,45 @@ class ResticRetentionConfig(ConfigModel):
 
 
 class ResticSyncConfig(RepositorySyncConfig):
-    """A sync that backs up a sync endpoint to an encrypted restic repository."""
+    """
+    A sync that backs up a sync endpoint to an encrypted restic repository, or back.
 
-    routes: ClassVar = (Route((Unserviced.SYNC_ENDPOINT,), ("restic",)),)
+    The way back restores the latest snapshot that another sync added to it.
+    """
+
+    routes: ClassVar = (
+        Route((Unserviced.SYNC_ENDPOINT,), ("restic",)),
+        Route(("restic",), (Unserviced.SYNC_ENDPOINT,)),
+    )
 
     type: Literal["restic"] = Field(
         default="restic",
         description="What moves the data: restic",
+    )
+    source: SyncEndSlug = Field(
+        ...,
+        min_length=1,
+        description="Sync endpoint to back up, or repository to restore from",
+    )
+    destination: SyncEndSlug = Field(
+        ...,
+        min_length=1,
+        description="Repository, or sync endpoint when `source` is one",
+    )
+    source_subdir: Subdir = Field(
+        default=None,
+        description=(
+            "Directory of `source` to copy, rather than all of it. The destination gets"
+            " what is in it, without its path, and `exclude` starts from it"
+        ),
+    )
+    snapshots_of: SyncSlug | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "Sync whose latest snapshot is restored, by its slug when it made that."
+            " Needed when `source` is a repository, which can have those of many syncs"
+        ),
     )
     exclude: list[Annotated[str, Field(pattern=r"^[^\r\n]*\S[^\r\n]*$")]] = Field(
         default_factory=list,
@@ -125,7 +160,7 @@ class ResticSyncConfig(RepositorySyncConfig):
             "What to leave out, as [restic's patterns]"
             "(https://restic.readthedocs.io/en/stable/040_backup.html#excluding-files),"
             ' such as `["*.tmp", "/cache"]`. One that starts with `/` is for the top of'
-            " what is backed up, any other for anything in it, and one with `!` brings"
+            " what is copied, any other for anything in it, and one with `!` brings"
             " files back"
         ),
     )
@@ -139,7 +174,13 @@ class ResticSyncConfig(RepositorySyncConfig):
     options: list[Annotated[str, AfterValidator(_check_option)]] = Field(
         default_factory=list,
         description=(
-            "More options for `restic backup`, one an item, such as"
+            "More options for `restic backup` or `restic restore`, one an item, such as"
             ' `["--limit-upload=2048", "--compression=max"]`'
         ),
     )
+
+    @property
+    @override
+    def edits_in_place(self) -> bool:
+        """Return ``True``: a restore only writes the parts of a file that differ."""
+        return True

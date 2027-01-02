@@ -4,7 +4,13 @@ import posixpath
 import re
 from collections.abc import Callable
 
-from nbkp.config import Config, RepositoryService, RepositorySyncConfig
+from nbkp.config import (
+    Config,
+    RepositoryService,
+    RepositorySyncConfig,
+    SyncEndpoint,
+    SyncEndpointSlug,
+)
 from nbkp.credentials import CredentialFn
 from nbkp.remote.dispatch import VolumeCommandRunner
 from nbkp.remote.endpoints import ResolvedEndpoints
@@ -26,9 +32,15 @@ def through_rclone(address: str | None) -> bool:
     return address is not None and address.startswith("rclone:")
 
 
+def endpoint_of(sync: RepositorySyncConfig, config: Config) -> SyncEndpoint:
+    """Return the sync endpoint that *sync* backs up, or restores."""
+    [slug] = (end for end in sync.ends if end not in config.services)
+    return config.sync_endpoints[SyncEndpointSlug(slug)]
+
+
 def backed_up_directory(sync: RepositorySyncConfig, config: Config) -> str:
     """Return the path of what *sync* backs up, on its host."""
-    source = config.sync_endpoints[sync.source]
+    source = endpoint_of(sync, config)
     directory = resolve_source_path(config.volumes[source.volume], source)
     return (
         directory
@@ -38,15 +50,13 @@ def backed_up_directory(sync: RepositorySyncConfig, config: Config) -> str:
 
 
 def is_whole_volume(sync: RepositorySyncConfig, config: Config) -> bool:
-    """Return whether *sync* backs up a volume from its root, where system files are."""
-    return (
-        sync.source_subdir is None and config.sync_endpoints[sync.source].subdir is None
-    )
+    """Return whether *sync* copies a volume from its root, where system files are."""
+    return sync.source_subdir is None and endpoint_of(sync, config).subdir is None
 
 
 def reads_snapshot(sync: RepositorySyncConfig, config: Config) -> bool:
     """Return whether what *sync* reads is another directory at each run."""
-    return config.sync_endpoints[sync.source].snapshot_mode != "none"
+    return endpoint_of(sync, config).snapshot_mode != "none"
 
 
 def ask_repository(

@@ -13,6 +13,7 @@ from nbkp.config import (
     ResticService,
     ResticSyncConfig,
     ServiceSlug,
+    SyncEndpointSlug,
     Volume,
     passphrase_env_var,
 )
@@ -245,3 +246,26 @@ def test_a_repository_that_does_not_open_is_not_recorded(
     assert result.exit_code == 1
     assert "docs: its service could not be looked at" in result.output
     assert not setup.lock.repositories
+
+
+def test_a_restore_is_a_copy_of_its_repository(
+    setup: PlacesSetup,
+    restic: FakeRestic,
+) -> None:
+    """One from another repository would replace the files with those of another."""
+    back = ResticSyncConfig(
+        slug="back",
+        source="vault",
+        destination="photos-copy",
+        snapshots_of="docs",
+    )
+    setup.config = setup.config.model_copy(update={"syncs": {"back": back}})
+    _locked(setup)
+    vault = setup.lock.repositories[_REPOSITORY]
+    copy = setup.lock.sync_endpoints[SyncEndpointSlug("photos-copy")]
+    assert copy.sources == (vault.id,)
+    assert vault.sources == ()
+
+    restic.ids[_BUCKET] = _OTHER_ID
+
+    assert _errors(setup) == {"back": ["service-id-conflict"]}

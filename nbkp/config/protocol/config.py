@@ -45,6 +45,7 @@ from nbkp.config.protocol.in_place_snapshots import (
 )
 from nbkp.config.protocol.rclone import RcloneSyncConfig
 from nbkp.config.protocol.repository import REPOSITORY_DIR
+from nbkp.config.protocol.restic import ResticSyncConfig
 from nbkp.config.protocol.routes import EndKind, Unserviced
 from nbkp.config.protocol.service import (
     BaseService,
@@ -400,6 +401,10 @@ class Config(ConfigModel):
             case _:
                 return None
 
+    def repository_endpoint(self, end: SyncEndSlug) -> SyncEndpointSlug | None:
+        """Return the sync endpoint that holds the repository *end*, if it is one."""
+        return self._endpoint_slug(end) if end in self.services else None
+
     def source_slug(self, sync: BaseSyncConfig) -> SyncEndpointSlug | None:
         """Return the slug of the sync endpoint *sync* reads from, if it has one."""
         return self._endpoint_slug(sync.source)
@@ -608,7 +613,16 @@ class Config(ConfigModel):
             self.sync_endpoints,
             self.syncs,
             self.destination_slug,
+            self._repository_endpoints(),
         )
+
+    def _repository_endpoints(self) -> set[SyncEndpointSlug]:
+        return {
+            service.sync_endpoint
+            for service in self.services.values()
+            if isinstance(service, RepositoryService)
+            and service.sync_endpoint is not None
+        }
 
     def endpoints_without_snapshots(self) -> list[SyncEndpoint]:
         """
@@ -626,6 +640,7 @@ class Config(ConfigModel):
                 self.sync_endpoints,
                 self.syncs,
                 self.destination_slug,
+                self._repository_endpoints(),
             )
             if snapshots.source.slug not in have_some
             and any(
@@ -816,6 +831,7 @@ class Config(ConfigModel):
                 self._derived_sync_type_errors,
                 self._route_errors,
                 self._rclone_option_errors,
+                self._restic_errors,
                 self._database_errors,
                 self._forge_owner_errors,
                 self._forge_nested_owner_errors,
@@ -1038,6 +1054,33 @@ class Config(ConfigModel):
         sync = self.syncs.get(slug)
         return isinstance(sync, RcloneSyncConfig) and self.source_slug(sync) is not None
 
+    def _restic_errors(self) -> Iterator[ValueError]:
+        for sync in self.syncs.values():
+            if not isinstance(sync, ResticSyncConfig):
+                continue
+            is_restore = sync.source in self.services
+            if is_restore and sync.snapshots_of is None:
+                yield config_error(
+                    ConfigValidationErrorKind.RESTIC_WHOSE_SNAPSHOTS,
+                    sync=sync.slug,
+                    service=sync.source,
+                )
+            of_another_way = (
+                {"retention-rules": sync.retention_rules}
+                if is_restore
+                else {"snapshots-of": sync.snapshots_of}
+            )
+            yield from (
+                config_error(
+                    ConfigValidationErrorKind.RESTIC_FIELD_OF_ANOTHER_WAY,
+                    sync=sync.slug,
+                    field=name,
+                    is_restore=is_restore,
+                )
+                for name, value in of_another_way.items()
+                if value is not None
+            )
+
     def _database_errors(self) -> Iterator[ValueError]:
         for sync in self.syncs.values():
             if not isinstance(sync, DatabaseSyncConfig):
@@ -1096,10 +1139,11 @@ class Config(ConfigModel):
             config_error(
                 ConfigValidationErrorKind.SELF_SYNC,
                 sync=sync_slug,
-                endpoint=sync.source,
+                endpoint=self.source_slug(sync),
             )
             for sync_slug, sync in self.syncs.items()
-            if sync.source is not None and sync.source == self.destination_slug(sync)
+            if (source := self.source_slug(sync)) is not None
+            and source == self.destination_slug(sync)
         )
 
     def _shared_destination_errors(self) -> Iterator[ValueError]:

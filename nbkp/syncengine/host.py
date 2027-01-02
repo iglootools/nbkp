@@ -3,7 +3,7 @@
 import subprocess
 from collections.abc import Callable
 
-from nbkp.config import Config, HostSyncConfig, RemoteVolume, Volume
+from nbkp.config import BaseSyncConfig, Config, HostSyncConfig, RemoteVolume, Volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.ssh import build_ssh_base_args, shell_join
 from nbkp.syncengine.process import (
@@ -18,7 +18,7 @@ from nbkp.syncengine.process import (
 )
 
 
-def host_volume(sync: HostSyncConfig, config: Config) -> Volume:
+def host_volume(sync: BaseSyncConfig, config: Config) -> Volume:
     """
     Return a volume on the host that runs the engine of *sync*.
 

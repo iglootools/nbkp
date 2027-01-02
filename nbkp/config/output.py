@@ -678,6 +678,8 @@ type _ServiceErrorKind = Literal[
     ConfigValidationErrorKind.INVALID_RESTIC_OPTION,
     ConfigValidationErrorKind.RESERVED_RESTIC_OPTION,
     ConfigValidationErrorKind.RESTIC_WITHIN_IN_WEEKS,
+    ConfigValidationErrorKind.RESTIC_WHOSE_SNAPSHOTS,
+    ConfigValidationErrorKind.RESTIC_FIELD_OF_ANOTHER_WAY,
     ConfigValidationErrorKind.DATABASE_WHAT_TO_DUMP,
     ConfigValidationErrorKind.INVALID_DATABASE_NAME,
 ]
@@ -779,6 +781,8 @@ def _service_problem(kind: _ServiceErrorKind, ctx: Mapping[str, Any]) -> str:
             | ConfigValidationErrorKind.INVALID_RESTIC_OPTION
             | ConfigValidationErrorKind.RESERVED_RESTIC_OPTION
             | ConfigValidationErrorKind.RESTIC_WITHIN_IN_WEEKS
+            | ConfigValidationErrorKind.RESTIC_WHOSE_SNAPSHOTS
+            | ConfigValidationErrorKind.RESTIC_FIELD_OF_ANOTHER_WAY
         ):
             return _restic_problem(kind, ctx)
         case (
@@ -851,6 +855,8 @@ type _ResticErrorKind = Literal[
     ConfigValidationErrorKind.INVALID_RESTIC_OPTION,
     ConfigValidationErrorKind.RESERVED_RESTIC_OPTION,
     ConfigValidationErrorKind.RESTIC_WITHIN_IN_WEEKS,
+    ConfigValidationErrorKind.RESTIC_WHOSE_SNAPSHOTS,
+    ConfigValidationErrorKind.RESTIC_FIELD_OF_ANOTHER_WAY,
 ]
 
 
@@ -876,6 +882,18 @@ def _restic_problem(kind: _ResticErrorKind, ctx: Mapping[str, Any]) -> str:
             return (
                 f"restic does not count 'within' in weeks: give '{ctx['days']}' rather"
                 f" than '{ctx['within']}'"
+            )
+        case ConfigValidationErrorKind.RESTIC_WHOSE_SNAPSHOTS:
+            return (
+                f"Sync '{ctx['sync']}' restores from '{ctx['service']}', which can have"
+                " the snapshots of several syncs: name the one that made them in"
+                " 'snapshots-of'"
+            )
+        case ConfigValidationErrorKind.RESTIC_FIELD_OF_ANOTHER_WAY:
+            way = "restores from" if ctx["is_restore"] else "backs up to"
+            return (
+                f"Sync '{ctx['sync']}' {way} a repository, which '{ctx['field']}' is"
+                " not for"
             )
         case ConfigValidationErrorKind.RESERVED_RESTIC_OPTION:
             return (
@@ -1214,6 +1232,8 @@ def format_validation_problem(
             | ConfigValidationErrorKind.INVALID_RESTIC_OPTION
             | ConfigValidationErrorKind.RESERVED_RESTIC_OPTION
             | ConfigValidationErrorKind.RESTIC_WITHIN_IN_WEEKS
+            | ConfigValidationErrorKind.RESTIC_WHOSE_SNAPSHOTS
+            | ConfigValidationErrorKind.RESTIC_FIELD_OF_ANOTHER_WAY
             | ConfigValidationErrorKind.DATABASE_WHAT_TO_DUMP
             | ConfigValidationErrorKind.INVALID_DATABASE_NAME
         ):

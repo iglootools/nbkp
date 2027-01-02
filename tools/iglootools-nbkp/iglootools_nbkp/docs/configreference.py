@@ -758,11 +758,34 @@ syncs:
   and the keys reach a remote host only with `allow-remote: true`.
 - **When the storage does not answer, the sync is skipped**, like one whose drive is
   absent. A wrong password or key, or a missing repository, is an error.
-- **To restore**, use restic: see
-  [Use a service by hand](usage.md#use-a-service-by-hand).
+- **To restore**, turn the sync around, as below, or use restic
+  [by hand](usage.md#use-a-service-by-hand) for a few files or an older snapshot.
 - **nbkp does not verify the repository.** Run `restic check --read-data-subset=5%` from
   time to time, in the same way.
-- `nbkp sh` does not support restic syncs yet."""
+- `nbkp sh` does not support restic syncs yet.
+
+**With a repository as its `source`, it restores.** The destination then matches the
+latest snapshot that the sync in `snapshots-of` added:
+
+```yaml
+syncs:
+  docs-from-cloud:
+    type: restic
+    source: docs-cloud
+    snapshots-of: docs-to-cloud
+    destination: docs-restored
+```
+
+- **It deletes what the snapshot does not have**, as an rsync sync does. What `exclude`
+  leaves out is neither restored nor deleted.
+- **Restore into another folder than the one that is backed up.** The two syncs would
+  otherwise be a loop, which the config refuses.
+- **It is always the latest snapshot.** A sync that made none yet, or a wrong name in
+  `snapshots-of`, fails and deletes nothing. So does a dry run before the first backup.
+- **The snapshots can come from another machine**, or from a sync that is no longer in
+  the config. `snapshots-of` is the name that it had.
+- **`snapshots` of the destination** cannot be hard links, as restic changes files in
+  place."""
 
 _DATABASE_SERVICE_NOTES = """\
 ```yaml

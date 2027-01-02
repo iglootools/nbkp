@@ -157,6 +157,8 @@ rsync only.
   - With any storage restic supports, or a remote of rclone
   - On a drive that is not always there: nbkp mounts it for the backup, and
     skips the sync without it
+  - With the repository as its source, it restores the latest snapshot to a
+    folder, such as to keep a copy that opens without restic
 - **Database syncs**: dump PostgreSQL, MySQL, MariaDB and SQLite databases with
   their own tools (`type: database`), each into a file of its own
   - Every database of a server, new ones included, or only those you list

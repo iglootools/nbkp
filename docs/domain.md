@@ -201,9 +201,9 @@ as no service has the name of a sync endpoint.
 - `rclone` copies a sync endpoint to cloud storage, or cloud storage to a sync
   endpoint. The cloud storage is a service.
 - `restic` backs up its source to an encrypted restic repository, which keeps
-  the older versions. Its destination is a service, the repository. When the
-  repository is on a volume, the service says in which sync endpoint, and that
-  one is the destination in every rule below.
+  the older versions, or restores the latest version from one. The repository is
+  a service, at one end. When it is on a volume, the service says in which sync
+  endpoint, and that one is the end of the sync in every rule below.
 - `database` dumps databases into its destination. Its source is a service, the
   server, or a sync endpoint with SQLite files.
 
