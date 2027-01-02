@@ -98,8 +98,9 @@ order for that:
 | restic | Only restic can read the backup, and only with its password | An rsync copy of the same files on a drive, which opens without either |
 | rsync | The copy has one version of each file | [Snapshots](features.md#snapshots-of-a-backup) of the copy, or a restic repository made from the same source |
 | rclone | One version of each file too, unless the cloud keeps older ones | For files that live in a cloud: an import to a drive that keeps snapshots |
-| restic, without its own server program | Whoever has the laptop can delete the backup, unless the storage keeps what was deleted | A Borg 2 repository of the same files, on a server that refuses deletions |
+| restic, without its own server program | Whoever has the laptop can delete the backup, unless the storage keeps what was deleted | A [Borg 2 repository](tutorials/borg-server.md) of the same files, on a server that refuses deletions |
 | Borg 2 | It is a beta, and may damage what it stores | A restic repository, or an rsync copy, of the same files |
+| restic and Borg 2 | Neither reads the repositories of the other | A [migration](tutorials/restic-borg-migration.md): a command restores, a folder with snapshots holds the files, and the other tool backs them up |
 | git | A mirror follows its server, and drops a branch that was deleted there | Snapshots of the mirrors, which still have it |
 | `pg_dump` and others | A dump is one file, next to the database it came from | rsync, rclone or restic, which take the dump elsewhere once it has succeeded |
 | btrfs, ZFS and reflinks | A snapshot is lost with its drive | Any sync, which copies the snapshot to another drive or a cloud |
@@ -185,8 +186,9 @@ Both encrypt, keep a history and store each piece of data once. Try Borg 2, next
 to another backup, when one of these counts:
 
 - **A server that cannot delete.** With Borg on the server, its SSH key can be
-  limited to adding archives, so that a stolen laptop cannot erase the backup.
-  restic needs its own server program for that.
+  limited to adding archives, so that a stolen laptop cannot erase the backup:
+  [the tutorial](tutorials/borg-server.md). restic needs its own server program
+  for that.
 - **Your tools are Borg's**, and you want to be ready for its next version.
 
 **Borg 2 reaches no storage that restic does not.** The difference is how it
@@ -201,6 +203,10 @@ talks to a server:
 | S3 and what speaks its API, Backblaze B2 | yes | yes |
 | Azure, Google Cloud Storage, OpenStack Swift | yes | no |
 | What rclone knows, such as MEGA or kDrive | yes | yes |
+
+You can change your mind:
+[a one-off graph moves a backup](tutorials/restic-borg-migration.md) from one to
+the other.
 
 **Borg 1 is not supported.** It writes to a path or to a server that has Borg
 only, which restic does too, and Borg 2 cannot continue its repositories: it

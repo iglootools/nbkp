@@ -1,0 +1,17 @@
+services:
+  borg-server:
+    type: borg
+    repository: ssh://borg-server//srv/borg/documents # the Host of ~/.ssh/config, then the path
+    credential-id: documents-borg # the passphrase that encrypts everything
+
+sync-endpoints:
+  documents:
+    volume: laptop
+    subdir: Documents
+
+syncs:
+  documents-to-server:
+    type: borg
+    source: documents
+    destination: borg-server
+    # No retention-rules: the server lets this laptop delete nothing, and prunes by itself.

@@ -1062,8 +1062,9 @@ nbkp never prunes those, as they lack its tag.
 
 #### A server that refuses to delete
 
-A server that has Borg can let a client add archives and delete none. Create the
-repository first, as Borg cannot do it without the right to delete. Then put
+A server that has Borg can let a client add archives and delete none.
+[The tutorial](tutorials/borg-server.md) sets it up from start to finish. Create
+the repository first, as Borg cannot do it without the right to delete. Then put
 this in front of the client's key, in `~/.ssh/authorized_keys` on the server:
 
 ```text

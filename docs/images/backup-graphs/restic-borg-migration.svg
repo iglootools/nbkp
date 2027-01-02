@@ -1,0 +1,26 @@
+<svg id="graph" role="group" aria-label="Backup graph" viewBox="-30 -98 1230 170" xmlns="http://www.w3.org/2000/svg" width="1230" height="170"><rect x="-30" y="-98" width="1230" height="170" fill="#f9f9f9"/><style>
+  text { font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #191919; }
+  .card &gt; rect { fill: #ffffff; stroke: #c2c2c2; }
+  .name { font-weight: 600; font-size: 14px; }
+  .sub, .badge text { fill: #666666; font-size: 11px; }
+  .rule { stroke: #e7e7e7; }
+  .row &gt; rect { fill: transparent; }
+  .row, .dot { cursor: pointer; outline: none; }
+  .row:hover &gt; rect, .row:focus-visible &gt; rect { fill: rgba(37, 125, 224, 0.12); }
+  .link { fill: none; stroke-width: 1.8; stroke-linecap: round; opacity: 0.75; }
+  .link.many { stroke-width: 5; opacity: 0.55; }
+  .link.off { stroke: #c2c2c2 !important; stroke-dasharray: 4 5; }
+  .hit { fill: none; stroke: transparent; stroke-width: 13; cursor: pointer; }
+  .count { font-size: 11px; font-weight: 600; paint-order: stroke; stroke: #f9f9f9; stroke-width: 5px; }
+  .dot { stroke-width: 1.5; }
+  .dot.off { fill: #ffffff !important; stroke: #c2c2c2 !important; }
+  .icon { fill: none; stroke: #666666; stroke-width: 1.3; }
+  .faded { opacity: 0.1 !important; }
+  .waiting { opacity: 0.3; }
+  .link.waiting { opacity: 0.14; }
+  .dot.waiting { opacity: 0.2; }
+  .reached &gt; rect { fill: rgba(37, 125, 224, 0.12); }
+  .selected &gt; rect { fill: rgba(37, 125, 224, 0.12); stroke: #257de0; }
+  .dot.selected { stroke: #191919 !important; stroke-width: 2.5; }
+  .comet { fill: none; stroke-width: 5; stroke-linecap: round; }
+</style><g><path d="M290,-4.5C365,-4.5 365,-4.5 440,-4.5" class="link" style="stroke:#ee7fac"/></g><g><path d="M290,22.5C365,22.5 365,22.5 440,22.5" class="link" style="stroke:#ee7fac"/></g><g><path d="M730,-4.5C805,-4.5 805,-4.5 880,-4.5" class="link" style="stroke:#8c564b"/></g><g><path d="M730,22.5C805,22.5 805,22.5 880,22.5" class="link" style="stroke:#7a5cd6"/></g><g/><g class="card" transform="translate(0,-68)"><rect width="290" height="110" rx="12"/><text class="name" x="14" y="22">old-drive</text><text class="sub" x="14" y="38">this computer</text><path class="rule" d="M0,47h290"/><g class="row" transform="translate(0,50)" tabindex="0" role="button" aria-label="old-drive, restic"><rect x="5" width="280" height="26" rx="6"/><text x="14" y="18">restic</text></g><g class="row" transform="translate(0,77)" tabindex="0" role="button" aria-label="old-drive, borg"><rect x="5" width="280" height="26" rx="6"/><text x="14" y="18">borg</text></g></g><g class="card" transform="translate(440,-68)"><rect width="290" height="110" rx="12"/><text class="name" x="14" y="22">laptop</text><text class="sub" x="14" y="38">this computer</text><path class="rule" d="M0,47h290"/><g class="row" transform="translate(0,50)" tabindex="0" role="button" aria-label="laptop, migration/from-restic"><rect x="5" width="280" height="26" rx="6"/><text x="14" y="18">migration/from-restic</text><g class="badge" transform="translate(192,13)"><path d="M0,-4.8l4.8,2.4l-4.8,2.4l-4.8,-2.4z M-4.8,0.2l4.8,2.4l4.8,-2.4 M-4.8,2.6l4.8,2.4l4.8,-2.4" class="icon"/><text x="10" y="4">reflink</text><text x="86" y="4" text-anchor="end">∞</text></g></g><g class="row" transform="translate(0,77)" tabindex="0" role="button" aria-label="laptop, migration/from-borg"><rect x="5" width="280" height="26" rx="6"/><text x="14" y="18">migration/from-borg</text><g class="badge" transform="translate(192,13)"><path d="M0,-4.8l4.8,2.4l-4.8,2.4l-4.8,-2.4z M-4.8,0.2l4.8,2.4l4.8,-2.4 M-4.8,2.6l4.8,2.4l4.8,-2.4" class="icon"/><text x="10" y="4">reflink</text><text x="86" y="4" text-anchor="end">∞</text></g></g></g><g class="card" transform="translate(880,-68)"><rect width="290" height="110" rx="12"/><text class="name" x="14" y="22">new-drive</text><text class="sub" x="14" y="38">this computer</text><path class="rule" d="M0,47h290"/><g class="row" transform="translate(0,50)" tabindex="0" role="button" aria-label="new-drive, borg"><rect x="5" width="280" height="26" rx="6"/><text x="14" y="18">borg</text></g><g class="row" transform="translate(0,77)" tabindex="0" role="button" aria-label="new-drive, restic"><rect x="5" width="280" height="26" rx="6"/><text x="14" y="18">restic</text></g></g></svg>

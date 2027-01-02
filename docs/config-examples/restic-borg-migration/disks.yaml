@@ -1,0 +1,15 @@
+# Two one-off jobs: a restic repository becomes a Borg 2 one, and a Borg 2 repository
+# becomes a restic one. docs/tutorials/restic-borg-migration.md goes through it.
+
+credential-provider: keyring
+
+volumes:
+  old-drive: # has the repositories to leave
+    type: local
+    path: /Volumes/old-backups
+  laptop: # has room for what they hold
+    type: local
+    path: "~"
+  new-drive: # gets the new ones
+    type: local
+    path: /Volumes/new-backups
