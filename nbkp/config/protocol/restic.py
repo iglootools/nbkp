@@ -7,11 +7,8 @@ from pydantic import AfterValidator, Field, model_validator
 
 from nbkp.config.protocol.base import ConfigModel
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
+from nbkp.config.protocol.repository import RepositorySyncConfig
 from nbkp.config.protocol.retention import PeriodCount
-from nbkp.config.protocol.slugs import ServiceSlug, SyncEndpointSlug
-from nbkp.config.protocol.subdir import Subdir
-from nbkp.config.protocol.sync_base import ServiceSyncConfig, SyncEnd
-from nbkp.config.protocol.system_files import SystemFilters, every_preset
 
 # One item for each option, so that no item can be taken for a path to back up.
 _OPTION = re.compile(r"--(?P<name>[a-z0-9][a-z0-9-]*)(=.*)?", re.DOTALL)
@@ -97,31 +94,13 @@ class ResticRetentionConfig(ConfigModel):
         return self
 
 
-class ResticSyncConfig(ServiceSyncConfig):
+class ResticSyncConfig(RepositorySyncConfig):
     """A sync that backs up a sync endpoint to an encrypted restic repository."""
 
     type: Literal["restic"] = Field(
         default="restic",
         description="What moves the data: restic",
     )
-    source: SyncEndpointSlug = Field(
-        ...,
-        min_length=1,
-        description="Sync endpoint to back up",
-    )
-    destination: ServiceSlug = Field(
-        ...,
-        min_length=1,
-        description="Service that is the repository",
-    )
-    source_subdir: Subdir = Field(
-        default=None,
-        description=(
-            "Directory of `source` to back up, rather than all of it. The snapshots"
-            " hold what is in it, without its path, and `exclude` starts from it"
-        ),
-    )
-    system_filters: SystemFilters = Field(default_factory=every_preset)
     exclude: list[Annotated[str, Field(pattern=r"^[^\r\n]*\S[^\r\n]*$")]] = Field(
         default_factory=list,
         description=(
@@ -146,11 +125,6 @@ class ResticSyncConfig(ServiceSyncConfig):
             ' `["--limit-upload=2048", "--compression=max"]`'
         ),
     )
-
-    @property
-    @override
-    def service_ends(self) -> tuple[SyncEnd, ...]:
-        return ("destination",)
 
     @property
     @override

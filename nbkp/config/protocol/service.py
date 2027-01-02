@@ -30,7 +30,20 @@ class SecretFallback:
 
 
 class BaseService(ConfigModel):
-    """What every service has, whatever holds the data."""
+    """
+    What every service has: something outside nbkp's volumes that holds data.
+
+    A sync has it as its source, its destination, or either, depending on the kind:
+
+    - **A forge** is a source, whose git repositories are mirrored: GitHub, GitLab or
+      Forgejo.
+    - **A remote of rclone** is either. Its files are copied as they are, such as those
+      of a Backblaze B2 bucket or of a Google Drive.
+    - **A backup repository** is a destination, to which each run adds a snapshot, such
+      as a restic repository. See ``RepositoryService``.
+    - **A database server** is a source, whose databases are dumped: PostgreSQL, MySQL
+      or MariaDB.
+    """
 
     slug: Annotated[ServiceSlug, SLUG_RULE]
     credential_id: CredentialId | None = Field(
@@ -238,6 +251,47 @@ class RcloneService(BaseService):
         return self
 
 
+class RepositoryService(BaseService):
+    """
+    An encrypted backup repository, and the secrets that reach and open it.
+
+    It holds snapshots, in a format that only the tool that made it can read. So what
+    makes a service a repository is that tool, restic, and not where the data is. These
+    are repositories:
+
+    - ``s3:https://s3.us-west-004.backblazeb2.com/my-bucket/docs``, in a bucket
+    - ``rest:https://backup.example.com/docs``, on a server of restic's own
+    - ``/mnt/backup/docs``, in a directory of the host that runs the sync
+
+    The same bucket as a remote of rclone is not one, as it holds plain files. Neither
+    is a git repository of a forge.
+    """
+
+    repository: str
+    repository_id: str | None = None
+    credential_id: CredentialId
+    credentials: SecretVariables
+
+    @property
+    def secret_variables(self) -> dict[str, CredentialId]:
+        """Return each variable its tool needs, with the id of its secret."""
+        raise NotImplementedError
+
+    @property
+    @override
+    def credential_ids(self) -> tuple[CredentialId, ...]:
+        return tuple(dict.fromkeys(self.secret_variables.values()))
+
+    @property
+    def is_on_host(self) -> bool:
+        """
+        Return whether only the host that runs the sync can tell where it is.
+
+        The address is then a path there, or a remote of that host's rclone.
+        """
+        return self.repository.startswith(("/", "local:", "rclone:"))
+
+
 def _check_repository(repository: str) -> str:
     # restic takes the password of a server from the environment instead.
     if re.search(r"://[^/@]*:[^/@]*@", repository):
@@ -259,7 +313,7 @@ def _check_secret_variables(variables: SecretVariables) -> SecretVariables:
     return variables
 
 
-class ResticService(BaseService):
+class ResticService(RepositoryService):
     """An encrypted restic repository, and the secrets that reach and open it."""
 
     type: Literal["restic"] = Field(
@@ -309,23 +363,9 @@ class ResticService(BaseService):
     )
 
     @property
-    def secret_variables(self) -> dict[str, CredentialId]:
-        """Return each variable restic needs, with the id of its secret."""
-        return {**self.credentials, _REPOSITORY_PASSWORD: self.credential_id}
-
-    @property
     @override
-    def credential_ids(self) -> tuple[CredentialId, ...]:
-        return tuple(dict.fromkeys(self.secret_variables.values()))
-
-    @property
-    def is_on_host(self) -> bool:
-        """
-        Return whether only the host that runs the sync can tell where it is.
-
-        The address is then a path there, or a remote of that host's rclone.
-        """
-        return self.repository.startswith(("/", "local:", "rclone:"))
+    def secret_variables(self) -> dict[str, CredentialId]:
+        return {**self.credentials, _REPOSITORY_PASSWORD: self.credential_id}
 
 
 class DatabaseService(BaseService):

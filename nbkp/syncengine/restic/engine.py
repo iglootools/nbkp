@@ -1,6 +1,5 @@
 """Backing up a sync endpoint to a restic repository."""
 
-import posixpath
 import re
 import subprocess
 from collections.abc import Callable, Mapping
@@ -16,10 +15,15 @@ from nbkp.config import (
 from nbkp.credentials import CredentialFn, no_credential_fn
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.remote.errors import ssh_connection_errors
 from nbkp.syncengine.host import host_suffix, host_volume, run_on_host
-from nbkp.syncengine.paths import resolve_source_path
 from nbkp.syncengine.process import ProcessRunner, run_local_process
+from nbkp.syncengine.repository import (
+    ask_repository,
+    backed_up_directory,
+    is_whole_volume,
+    reads_snapshot,
+    through_rclone,
+)
 from nbkp.syncengine.script import script_command
 from nbkp.syncengine.service import (
     NO_ANSWER,
@@ -53,8 +57,6 @@ _REFUSALS: Mapping[int, RefusalKind] = {
 _RETRY = re.compile(r"returned error, retrying after \S+: (.+)$", re.MULTILINE)
 _FATAL = re.compile(r"^Fatal: (.+)$", re.MULTILINE)
 
-_REPOSITORY_ID = re.compile(r'"id":\s*"([0-9a-f]{64})"')
-
 _KEEP_SENTINELS = ".nbkp-*"
 
 
@@ -64,8 +66,8 @@ def _service(sync: ResticSyncConfig, config: Config) -> ResticService:
 
 def required_programs(sync: ResticSyncConfig, config: Config) -> tuple[str, ...]:
     """Return restic, and the rclone it starts for a storage it does not know."""
-    through_rclone = _service(sync, config).repository.startswith("rclone:")
-    return (PROGRAM, *(("rclone",) if through_rclone else ()))
+    address = _service(sync, config).repository
+    return (PROGRAM, *(("rclone",) if through_rclone(address) else ()))
 
 
 def snapshot_tag(sync: ResticSyncConfig) -> str:
@@ -73,22 +75,13 @@ def snapshot_tag(sync: ResticSyncConfig) -> str:
     return f"nbkp:{sync.slug}"
 
 
-def _directory(sync: ResticSyncConfig, config: Config) -> str:
-    source = config.sync_endpoints[sync.source]
-    directory = resolve_source_path(config.volumes[source.volume], source)
-    return (
-        directory
-        if sync.source_subdir is None
-        else posixpath.join(directory, sync.source_subdir)
-    )
-
-
 def _own_excludes(sync: ResticSyncConfig, config: Config) -> list[str]:
     """Return the patterns of what is not the user's: sentinels, and system files."""
-    is_whole_volume = (
-        sync.source_subdir is None and config.sync_endpoints[sync.source].subdir is None
+    at_root = (
+        system_files_at_root(sync.system_filters)
+        if is_whole_volume(sync, config)
+        else []
     )
-    at_root = system_files_at_root(sync.system_filters) if is_whole_volume else []
     return [
         _KEEP_SENTINELS,
         *(f"/{name.removesuffix('/')}" for name in at_root),
@@ -102,9 +95,8 @@ def _own_excludes(sync: ResticSyncConfig, config: Config) -> list[str]:
 def _options(sync: ResticSyncConfig, config: Config) -> list[str]:
     # Each snapshot of a source has new inodes or change times, by which restic would
     # take every file for a changed one, and read it again.
-    reads_snapshot = config.sync_endpoints[sync.source].snapshot_mode != "none"
     return [
-        *(["--ignore-inode"] if reads_snapshot else []),
+        *(["--ignore-inode"] if reads_snapshot(sync, config) else []),
         # First, as the last pattern that matches wins.
         *(f"--exclude={p}" for p in (*_own_excludes(sync, config), *sync.exclude)),
         *sync.options,
@@ -132,10 +124,11 @@ def describe_backup(
 
     The command itself carries a whole script, and would tell nobody anything.
     """
+    source = backed_up_directory(sync, config)
     host = host_suffix(sync, config, resolved_endpoints)
     repository = _service(sync, config).repository
     return (
-        f"back up {_directory(sync, config)}{host} to {repository} with restic",
+        f"back up {source}{host} to {repository} with restic",
         *(f"without {pattern}" for pattern in sync.exclude),
         *(f"with {option}" for option in sync.options),
         *(
@@ -171,8 +164,8 @@ def back_up(
             _PACKAGE,
             "backup.sh",
             "preview" if dry_run else "run",
-            service.repository,
-            _directory(sync, config),
+            _service(sync, config).repository,
+            backed_up_directory(sync, config),
             # Not the name of the host, which changes with the network on a laptop.
             config.sync_endpoints[sync.source].volume,
             snapshot_tag(sync),
@@ -206,56 +199,17 @@ def check_service(
 
     Without *credential_fn* nothing can be asked, and the service passes for ready.
     """
-    if credential_fn is None:
-        return SERVICE_READY
-    service = _service(sync, config)
-    secrets = {
-        name: credential_fn(credential_id).get_secret_value()
-        for name, credential_id in service.secret_variables.items()
-    }
-    try:
-        result = run(
-            script_command(
-                _PACKAGE,
-                "check.sh",
-                service.repository,
-                str(timeout_seconds),
-                *secrets,
-            ),
-            host_volume(sync, config),
-            resolved_endpoints,
-            stdin="".join(f"{value}\n" for value in secrets.values()),
-            idempotent=True,
-        )
-    except ssh_connection_errors():
-        return ServiceAnswer(ServiceState.NO_ANSWER)
-    answer = classify_answer(result.returncode, result.stderr)
-    return (
-        identify_repository(result.stdout, service.repository_id)
-        if answer.state is ServiceState.READY
-        else answer
+    return ask_repository(
+        sync,
+        _service(sync, config),
+        config,
+        resolved_endpoints,
+        package=_PACKAGE,
+        args=(_service(sync, config).repository, str(timeout_seconds)),
+        credential_fn=credential_fn,
+        run=run,
+        classify=classify_answer,
     )
-
-
-def identify_repository(
-    repository_config: str,
-    expected_id: str | None,
-) -> ServiceAnswer:
-    """
-    Return whether *repository_config*, as restic prints it, has *expected_id*.
-
-    *expected_id* may be only the start of the id.
-    """
-    match _REPOSITORY_ID.search(repository_config):
-        case None:
-            return ServiceAnswer(ServiceState.REFUSED)
-        case found if expected_id is None:
-            refusal = RefusalKind.REPOSITORY_ID_NOT_WRITTEN
-        case found if not found[1].startswith(expected_id):
-            refusal = RefusalKind.ANOTHER_REPOSITORY
-        case _:
-            return SERVICE_READY
-    return ServiceAnswer(ServiceState.REPOSITORY_NOT_CONFIRMED, found[1], refusal)
 
 
 def classify_answer(exit_code: int, messages: str) -> ServiceAnswer:

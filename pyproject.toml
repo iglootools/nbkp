@@ -374,6 +374,7 @@ layers = [
   "engines",
   "forge",
   "rsync | command | git | rclone | restic | database",
+  "repository",
   "bounded | configfile | host",
   "paths | process | script | service | versions",
   "masking",
