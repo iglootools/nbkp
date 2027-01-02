@@ -758,7 +758,6 @@ def _restic_problem(kind: _ResticErrorKind, ctx: Mapping[str, Any]) -> str:
 
 
 type _SnapshotsErrorKind = Literal[
-    ConfigValidationErrorKind.MAX_SNAPSHOTS_REPLACED,
     ConfigValidationErrorKind.RETENTION_WITHOUT_RULE,
     ConfigValidationErrorKind.TWO_KINDS_OF_SNAPSHOTS,
     ConfigValidationErrorKind.IN_PLACE_SNAPSHOTS_SLUG_TAKEN,
@@ -774,11 +773,6 @@ def _snapshots_problem(
 ) -> str:
     """Return the sentence for a rule on snapshots."""
     match kind:
-        case ConfigValidationErrorKind.MAX_SNAPSHOTS_REPLACED:
-            return (
-                "'retention-rules' replaces 'max-snapshots': write 'retention-rules:"
-                f" {{last: {ctx['limit']}}}' to keep the same snapshots"
-            )
         case ConfigValidationErrorKind.RETENTION_WITHOUT_RULE:
             return (
                 "'retention-rules' has no rule: set one, such as 'last: 10', or leave"
@@ -1017,8 +1011,7 @@ def format_validation_problem(
                 " name a directory inside the one it starts from"
             )
         case (
-            ConfigValidationErrorKind.MAX_SNAPSHOTS_REPLACED
-            | ConfigValidationErrorKind.RETENTION_WITHOUT_RULE
+            ConfigValidationErrorKind.RETENTION_WITHOUT_RULE
             | ConfigValidationErrorKind.TWO_KINDS_OF_SNAPSHOTS
             | ConfigValidationErrorKind.IN_PLACE_SNAPSHOTS_SLUG_TAKEN
             | ConfigValidationErrorKind.IN_PLACE_SNAPSHOTS_NOT_HIDDEN

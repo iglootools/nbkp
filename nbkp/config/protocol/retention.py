@@ -2,11 +2,11 @@
 
 from datetime import timedelta
 from enum import StrEnum, auto
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import Discriminator, Field, Tag, model_validator
 
-from nbkp.config.protocol.base import ConfigModel, is_raw_mapping
+from nbkp.config.protocol.base import ConfigModel
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 
 
@@ -100,17 +100,3 @@ class RetentionConfig(ConfigModel):
         if self.within is None and not self.rules:
             raise config_error(ConfigValidationErrorKind.RETENTION_WITHOUT_RULE)
         return self
-
-
-def refuse_max_snapshots(data: Any) -> Any:  # noqa: ANN401 -- unvalidated input
-    """
-    Refuse the key that ``retention-rules`` replaced, with the limit it had.
-
-    Without this, a config from before would only be told that the key is unknown.
-    """
-    if is_raw_mapping(data) and "max-snapshots" in data:
-        raise config_error(
-            ConfigValidationErrorKind.MAX_SNAPSHOTS_REPLACED,
-            limit=data["max-snapshots"],
-        )
-    return data

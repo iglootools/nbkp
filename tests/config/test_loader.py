@@ -1340,7 +1340,6 @@ class TestLoadConfig:
         [
             ({"retention_rules": {"last": 5}}, "missing"),
             ({"engine": "none"}, "literal_error"),
-            ({"engine": "btrfs", "max-snapshots": 5}, "max_snapshots_replaced"),
             ({"engine": "btrfs", "retention_rules": {}}, "retention_without_rule"),
             ({"engine": "btrfs", "retention_rules": {"last": 0}}, "greater_than_equal"),
             (
