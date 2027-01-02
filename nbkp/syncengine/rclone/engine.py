@@ -34,7 +34,7 @@ PACKAGE = "nbkp.syncengine.rclone"
 
 PROGRAM = "rclone"
 
-MINIMUM_VERSION: Version = (1, 46)
+MINIMUM_VERSION = Version((1, 46))
 """The first rclone with ``--links``."""
 
 PASSWORD_VARIABLE = "RCLONE_CONFIG_PASS"  # noqa: S105 -- a variable name

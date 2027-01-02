@@ -21,7 +21,7 @@ from nbkp.syncengine.versions import Version
 
 _PACKAGE = "nbkp.syncengine.git"
 
-MINIMUM_GIT_VERSION: Version = (2, 9)
+MINIMUM_GIT_VERSION = Version((2, 9))
 """
 The first git that an empty ``credential.helper`` tells to forget the others.
 
