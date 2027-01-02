@@ -42,6 +42,11 @@ entry supersedes an old one.
   - [Decision](#decision-6)
   - [Rationale](#rationale-6)
   - [Consequences](#consequences-6)
+- [ADR-008 — Give each place a UUID, and run only what a lock file recorded](#adr-008--give-each-place-a-uuid-and-run-only-what-a-lock-file-recorded)
+  - [Context](#context-7)
+  - [Decision](#decision-7)
+  - [Rationale](#rationale-7)
+  - [Consequences](#consequences-7)
 <!-- tocstop -->
 
 ## ADR-001 — Support btrfs, ZFS, reflink and hard-link snapshots, and leave out bcachefs and LVM thin
@@ -416,3 +421,337 @@ the building blocks that exist, so either could be what it runs.
 - nbkp follows restic's options and exit codes, and needs a recent version.
 - **What would reopen it:** a feature of resticprofile that restic users need,
   and that is not about configuring or scheduling.
+
+## ADR-008 — Give each place a UUID, and run only what a lock file recorded
+
+**Date:** 2027-01-02
+
+**Status:** Accepted
+
+### Context
+
+A sync makes its destination match its source, and deletes the rest. So it
+destroys a backup when a name of the config leads to the wrong place:
+
+- **Another drive or folder is there**: another drive is mounted at the path, or
+  the path leads to another folder. The sentinels of volumes and endpoints are
+  empty files, so any drive that nbkp has prepared passes for any other.
+- **The destination gets another source**: the sources of two syncs are swapped,
+  or one is edited by mistake. Every place is the right one, and nothing stops
+  the sync from replacing one backup with the files of another.
+
+The `.nbkp-dst` of a cloud folder names its syncs, and a restic service has a
+`repository-id`. Each protects one kind of place, in its own way.
+
+Two backup tools have met the first mistake:
+
+- **restic** gives each repository a random id when it creates it, and keeps a
+  cache for each id. But it does not record which one was at an address. It
+  opens whatever repository is there, as long as the password fits. In a
+  terminal, it mentions that it made a new cache, and otherwise nothing.
+- **Borg 2**, still a beta, has such an id too, and records for each one its
+  address and its kind of encryption, outside its cache. It asks when a
+  repository moved, and refuses one whose encryption changed. But it finds the
+  record *by the id it reads*. Another encrypted repository at the usual
+  address, which the same passphrase or key opens, is only one that it does not
+  know yet. It records that one without a word. It only asks about an unknown
+  one that is not encrypted.
+
+### Decision
+
+- **The lock is about identity, and nothing else:** which real places the names
+  of the config lead to, and which source each destination is a copy of.
+
+- **Giving an id is explicit, and recording it is not.** All later checks rely
+  on the ids, so a person asks for each. The lock is what nbkp has seen: it
+  grows by itself as long as nothing conflicts with what it has. Only ids and
+  sources decide that, and never the files that a folder has.
+
+- **A conflict stops the sync, and a person handles it.** nbkp says what
+  differs, and names the command that accepts it.
+
+- **Each place has a UUID**, in its sentinel: `.nbkp-vol`, `.nbkp-src` and
+  `.nbkp-dst`, on volumes and on services. It is a random one (version 4), which
+  `nbkp init` generates. A restic or Borg repository keeps the id that it has.
+
+- **`nbkp.lock`, beside the config, holds what was locked**: the id of each
+  volume, endpoint, service folder and repository, and for each destination the
+  id of its sources. `repository-id` leaves the config for it.
+
+  ```yaml
+  sync-endpoints:
+    photos:
+      id: 7f3a…
+    photos-on-usb:
+      id: c41e…
+      sources: [7f3a…]           # a copy of photos
+  ```
+
+- **A source that cannot hold a sentinel gets its UUID in the lock**, next to
+  its address: the servers of databases, git and forges, and a cloud folder that
+  is read-only. So `sources` only ever has ids.
+
+  ```yaml
+  services:
+    shop-db:
+      id: a6d3…
+      address: db.example.com:5432
+  ```
+
+  The run that first uses it, or `nbkp lock`, gives this id, as `nbkp init`
+  would have nothing to write there. An address never has a user name or a
+  password.
+
+- **Another address under the same name is a conflict.**
+  `nbkp lock --service shop-db` accepts it, and says that the same source moved:
+  only the address changes in the lock. The id stays, so the destinations need
+  nothing. A server that is really another one gets another name in the config,
+  and so another id, and its destinations are then a conflict of their own.
+
+- **A destination can have several sources.** A folder on a volume has one, as
+  the config refuses a second sync. A cloud folder has several when nbkp proves
+  from the filters that its syncs leave each other's files alone, or when
+  `unsafe-share-folder-with` says so. A repository can always have several, also
+  when it is on a volume, as each sync has its own snapshots there.
+
+  ```yaml
+  services:
+    my-cloud:
+      backup/media:              # its path there, as it has no name
+        id: 91b0…
+        sources: [7f3a…, d25c…]  # photos and videos
+  ```
+
+  nbkp proves it again from the config before each run, so the lock does not
+  record why it was safe.
+
+- **Neither the sentinels nor the lock name syncs.** A `.nbkp-dst` holds an id,
+  as the other two do, and is not edited afterwards. The config says which of
+  its syncs share a folder.
+
+- **A sync runs only without a conflict**: no place that it uses has another id
+  than the lock has *for that name*, and its destination is not the copy of
+  another source. If not, it is broken, and the others run. A dry run goes on,
+  with a warning.
+
+- **Two commands, as giving an id and recording it are two things:**
+
+  | | `nbkp init` | `nbkp lock` |
+  |---|---|---|
+  | Does | gives an id to each place that has none, and creates its folders and snapshot layout | records the ids that it finds, and the sources of each destination |
+  | Writes to | drives and cloud folders | `nbkp.lock` only |
+  | Is for | a new place, once | a conflict to accept, and with `--prune`, places that were renamed or removed |
+  | Never | replaces an id, or changes the lock | writes to a drive or a cloud folder |
+
+  `nbkp init` replaces `nbkp syncs init`.
+
+  ```bash
+  nbkp init                         # only shows what has no id yet
+  nbkp init --volume usb            # a drive, also before any sync uses it
+  nbkp init --all
+  nbkp lock                         # adds what is new, as a run does
+  nbkp lock --dry-run               # only shows it, with the conflicts
+  nbkp lock --sync photos-to-usb    # accepts the conflicts of a sync
+  nbkp lock --volume usb            # or of a drive
+  nbkp lock --service shop-db       # or the new address of a service
+  nbkp lock --prune                 # removes what is not in the config
+  nbkp lock --reset                 # from an empty lock, as a last resort
+  ```
+
+- **A run adds to the lock what does not conflict**, before it copies anything,
+  and says what it added. It never changes or removes what is there. Neither a
+  dry run nor the generated script adds anything.
+
+- **Both are incremental**, as the drives are rarely all there at once. They do
+  what they can with the places that they reach, say which ones they did not,
+  and succeed. The others keep their entry in the lock. So a setup is completed
+  over several times, one drive after the other.
+
+  - The id of a source that is away comes from the lock. When that has none yet,
+    the destination gets its id, and its source the next time.
+  - A volume that is not there is away. It is not one that lost its sentinel.
+
+- **`nbkp lock --reset` starts from an empty lock**, and records all that it
+  reaches. It is for exceptional cases, such as a lock that is for another
+  config, and no message suggests it. It compares the result with the former
+  lock, and shows what it forgets, such as the places that are away, and each
+  place whose id or sources are not the same. `--dry-run` only shows it.
+
+- **`nbkp init` first makes sure that it is on the drive of the config**, as an
+  id on the wrong drive makes that one pass from then on. It looks at the whole
+  volume before it writes anything there, and writes nothing when one of these
+  is not so:
+
+  | It checks | So it refuses |
+  |---|---|
+  | with a `mount`: that what it names is mounted at the path, and the rest of its `drive`, such as the disk, labels and filesystem | another drive, one that was formatted again, a clone beside its original, an empty folder where the drive is not mounted |
+  | with a `path` only: that it is not on the disk of the system | an empty folder where the drive is not mounted, as there is no UUID to tell |
+  | the ids in the lock, for that name and for the others | a known place that became another, two paths swapped |
+  | that the folder of a source is there, and not empty unless another sync fills it | a typo in a path, a drive without its files |
+  | that the same disk is still there, right before it writes | a drive that was swapped or unplugged meanwhile |
+
+- **`nbkp init --all` leaves out what it cannot be sure of**, which has to be
+  named, after nbkp has shown what it knows of it:
+
+  - a volume whose drive the config does not identify, as it has a `path` only.
+    An image or an encrypted folder is identified by the volume that it is on;
+  - a place that has an id in the lock and none in reality;
+  - a destination that has files already, or `--allow-existing-files`;
+  - such a volume on the disk of the system, which needs `--allow-system-disk`
+    too.
+
+- **The drive is checked in the same way before its id is recorded**, by a run
+  and by `nbkp lock`.
+
+- **What is a conflict, and what is not:**
+
+  | What nbkp finds | What becomes of it |
+  |---|---|
+  | a place whose name and id the lock does not have | added |
+  | one more sync for a folder that it can share with those that are there | its source is added |
+  | a place with another id than in the lock | conflict, accepted by its name |
+  | a service with another address than in the lock, and no sentinel | conflict, accepted by its name, and it keeps its id |
+  | a place with an id in the lock, and none in reality | conflict: `nbkp init` has to give it one, by its name |
+  | a destination whose recorded source has no sync to it any more, and that gets another | conflict, accepted by the name of the sync |
+  | an entry whose volume, endpoint, service or service folder is not in the config | the whole run fails, until `nbkp lock --prune` |
+  | a destination with several sources, one of which has no sync to it any more, and no new one | the same |
+  | a place with the id of another name of the config | a mistake in the config, never accepted |
+  | a cloud folder of another sync of the config, which the two cannot share | a mistake in the config, never accepted |
+
+- **The lock has nothing that the config does not have**: no entry, and no
+  source of a destination that several share. What is left over says that the
+  lock is not the one of this config. So a run fails before it copies anything,
+  and so do `preflight check` and `nbkp lock`. They all say to run
+  `nbkp lock --prune`. A dry run only warns, and the other commands work. A sync
+  that is not `enabled` is still in the config.
+
+- **`nbkp lock --prune` removes that, and nothing else.** It shows it, and needs
+  no drive, as it only compares the lock with the config.
+
+- **It never makes way for another source:**
+
+  | Sources in the lock | In the config | What becomes of it |
+  |---|---|---|
+  | photos, videos | photos | `--prune` removes videos |
+  | photos, videos | photos, music | conflict: music may be there instead of videos |
+  | photos | music | conflict: the folder is the copy of something else |
+  | photos | no sync | kept, as the folder is still a copy of photos |
+
+  Accepting such a conflict, with `nbkp lock --sync`, leaves the sources of the
+  config.
+
+- **The mistakes in the config** are such as two paths swapped, or a folder
+  copied with its sentinel. Two volumes with the same UUID in `mount` are the
+  exception: they are one drive under two names.
+
+- **Both show all that nbkp knows of a drive**: its model, size, filesystem,
+  labels and UUIDs, where it is mounted, its free space, and the names of its
+  first folders. They neither count files nor add up their sizes.
+
+- **The rest of a sync is not recorded**: its filters, `source-subdir`,
+  retention, options and command. They say what to do with the right places.
+
+### Rationale
+
+- **An id, and not the address, says which place it is.** So a new mount path,
+  another SSH route or a renamed host needs no locking, and another drive at the
+  same path does.
+- **A place is looked up by name first**, which is where Borg's check has its
+  hole: nbkp knows which id `photos-drive` should have, and so that the one it
+  found is wrong, and not new.
+- **A run adds to the lock by itself.** The id of a place was given on purpose,
+  after nbkp made sure of it. A command to confirm each new entry would be one
+  that nobody reads, and then nobody reads the conflicts either.
+- **An entry that is left over stops everything, and not one sync**, as it
+  belongs to none. It happens right after an edit, when somebody is there, and
+  one command settles it.
+- **A file beside the config, and not hidden state:** it can be read, reviewed
+  and committed, and a new computer gets it with the config. Hidden state would
+  be lost with the computer, and everything would then have to be trusted again,
+  in the situation where a mistake costs most.
+- **A destination is a copy of something.** With another source, it is another
+  backup, though its folder is the same. So its source is a part of what it is.
+- **The source is recorded by its id, and not by its name.** Renaming it changes
+  nothing for the destination. Replacing it does, and that is when a new and
+  empty drive would empty the backup.
+- **The config says what a person wants, and the lock what it cannot say.**
+  Recording filters or retention would ask to confirm an edit that was just
+  made. Whoever has to do that each time soon does it without reading, and then
+  also locks the wrong drive.
+- **Random ids**, as nbkp only compares them. One derived from the name would be
+  the same on a replacement drive, and one with the time in it says nothing that
+  nbkp uses.
+- **No names of syncs in a `.nbkp-dst`**, which those of cloud folders had. The
+  lock and the config tell all that the names did within one config. For several
+  configs, names would have all their machines edit one file.
+- **Two commands, and not one that does both.** A lock that was lost, or a
+  second computer with the same config, needs no change on any drive. With one
+  command, making the lock again would also prepare any wrong drive that is
+  plugged in.
+- **`nbkp init` checks more than a run would**, as all later checks rely on the
+  id that it writes. The config is the only thing that it can compare with the
+  first time, so the more a config says of a drive, the better the check.
+- **Incremental, and not all or nothing.** Otherwise a lock could only be made
+  with every drive plugged in, and each new drive would need all the others.
+- **`--prune`, and not `--reset`, after an edit of the config.** A reset also
+  forgets the places that are away. When they are back, they are added as new
+  ones, and a wrong drive or another source is not noticed.
+- **No signature.** Who can edit the config can edit the lock, or use the key. A
+  signature would only stop somebody who can write to the storage and not to the
+  computer, and who can delete the backup anyway. nbkp protects from mistakes
+  here.
+- **`nbkp init`, and not `nbkp syncs init`.** A drive is prepared before there
+  is a sync for it, and `syncs init` only looks at the volumes that a sync uses:
+  without one, it does nothing.
+- **`nbkp lock` suggests a dry run, and does not run it.** It would be safer,
+  but takes many minutes for a large config. For the same reason it counts no
+  files: what tells drives apart is known at once.
+- **Another id or another source is accepted by name only.** Another drive at a
+  known path is not something to accept along with others.
+
+### Consequences
+
+- **Every existing setup stops once**, until
+  `nbkp init --all --allow-existing-files`. A drive that is away needs it when
+  it is next plugged in. Older sentinels are not read.
+- **A new setup takes one command**, `nbkp init --all`, and the first run fills
+  the lock.
+- **Renaming or removing a volume or an endpoint takes one more command**,
+  `nbkp lock --prune`, before the next run. Until then no sync runs, also on a
+  schedule.
+- **A run changes a file beside the config.** When nbkp cannot write it, the
+  syncs that need a new entry stop, and the others run.
+- **A source that is replaced is locked with its syncs**, since their
+  destinations were copies of the former one. `nbkp lock --sync` does both.
+- **A wrong filter, `source-subdir` or retention is not noticed**, and can
+  delete files or snapshots from the right destination. This needs mechanisms of
+  its own, such as a limit on what one run may delete, which are other
+  decisions. An endpoint for the folder, rather than a `source-subdir`, gives it
+  an id.
+- **Whoever keeps the config in a repository copies the lock back to it**, also
+  after a run that added to it. When an old one is deployed again, what is new
+  is added again, and what changed is a conflict: it fails on the safe side.
+- **Two people who lock at once** get a merge conflict in the lock, as in that
+  of any package manager.
+- **A missing endpoint sentinel becomes an error** once the volume has shown its
+  UUID. Today it passes for a drive that is away.
+- **The generated script checks the UUIDs too**, with those of the moment it was
+  generated.
+- **An import from a cloud folder gets a `.nbkp-src`** where nbkp can write one.
+  A folder that is read-only is only known by its address, and so are the
+  servers of git, forge and database syncs. Their UUID is a name for that
+  address, and does not prove what answers there.
+- **Two syncs that share a cloud folder can swap their sources** unnoticed, as
+  the folder is still a copy of the same two. Recording which sync has which
+  source would show it, but every renamed sync would then need locking.
+- **A folder that another config writes to is taken like any new one**, as it
+  has an id that the lock does not know. A path that leads there by mistake is
+  not noticed, and the next run deletes what is in it. Noticing it would take a
+  look at the files, or a question for each new destination.
+- **After losing the lock, nothing can be compared**, and the next run fills it
+  with the places as they are. A copy of the former lock is better.
+- **What it does not notice either:** a clone of a whole disk, which has the
+  same UUIDs, and a source that lost its files. A limit on deletions would also
+  catch the second.
+- **What would reopen it:** several people with one storage and no trust in each
+  other, which needs signatures.
