@@ -13,13 +13,15 @@ from nbkp.config.protocol.slugs import SyncEndpointSlug
 from nbkp.config.protocol.sync_base import HostSyncConfig
 
 _URL = re.compile(
-    r"(?P<scheme>https?|ssh|git|file)://"
+    r"(?P<scheme>https?|ssh|git)://"
     r"(?:(?P<user>[^/@:]+)(?P<password>:[^/@]*)?@)?"
     r"(?P<host>[^/@:]*)(?P<port>:\d+)?/(?P<path>.+)",
 )
 # git reads it as ssh when no slash comes before the first colon. Two colons in a row
 # would name a program to run instead.
 _SCP_LIKE = re.compile(r"(?:[^/@:\s]+@)?(?P<host>[^/@:\s-][^/@:\s]*):(?P<path>[^:].*)")
+# What git takes for a directory: without a colon, anything is one.
+_LOCAL = re.compile(r"file://.*|[/.~].*|[^-:][^:]*")
 
 
 @dataclass(frozen=True)
@@ -28,7 +30,7 @@ class GitUrl:
 
     scheme: str
     host: str
-    """Without the port; empty for a repository on the volume's host itself."""
+    """Without the port."""
     origin: str
     """The server, as a URL: what a password may be sent to."""
     mirror_path: str
@@ -37,10 +39,14 @@ class GitUrl:
 
 def parse_git_url(url: str) -> GitUrl:
     """
-    Return the parts of *url*, which may also be ``host:path`` or an absolute path.
+    Return the parts of *url*, which may also be ``host:path``.
 
-    Raises an ``invalid-git-url`` or ``git-url-with-password`` error.
+    Raises an ``invalid-git-url``, ``git-local-path`` or ``git-url-with-password``
+    error.
     """
+    if _LOCAL.fullmatch(url) and url.isprintable():
+        # nbkp would know nothing of the volume that directory is on.
+        raise config_error(ConfigValidationErrorKind.GIT_LOCAL_PATH, url=url)
     if match := _URL.fullmatch(url):
         if match["password"] is not None:
             # Not repeated in the message: it holds the password.
@@ -50,9 +56,7 @@ def parse_git_url(url: str) -> GitUrl:
             )
         scheme, host, path = match["scheme"], match["host"].lower(), match["path"]
         origin = f"{scheme}://{host}{match['port'] or ''}"
-        valid = bool(host) or scheme == "file"
-    elif url.startswith("/"):
-        scheme, host, path, origin, valid = "file", "", url, "file://", True
+        valid = bool(host)
     elif "://" not in url and (match := _SCP_LIKE.fullmatch(url)):
         scheme, host, path = "ssh", match["host"].lower(), match["path"]
         origin, valid = f"ssh://{host}", True
@@ -104,7 +108,8 @@ class GitSyncConfig(HostSyncConfig):
         description=(
             "URLs of the repositories to mirror, such as"
             " `https://github.com/iglootools/nbkp.git` or"
-            " `git@example.com:notes.git`"
+            " `git@example.com:notes.git`. For those on a volume of the host that runs"
+            " the sync, give `source` instead"
         ),
     )
     exclude: list[Annotated[str, Field(pattern=r"[^/]")]] = Field(

@@ -6,7 +6,8 @@ import signal
 import subprocess
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -23,22 +24,23 @@ from nbkp.syncengine.script import script_command
 from nbkp.syncengine.service import ServiceState
 from tests.integration_fs.git_syncs import (
     GIT_ENVIRON,
+    MIRROR_PROJECTS,
     commit_to,
     config_of,
     git,
     mirror_of,
-    mirroring,
+    project,
     run,
 )
 
 
 def test_a_mirror_follows_its_repository(tmp_path: Path) -> None:
     """Every ref does: new, deleted and rewritten ones, and the default branch."""
-    repository = tmp_path / "origin"
+    repository = project(tmp_path)
     commit_to(repository, "first")
     git(repository, "tag", "v1")
     git(repository, "branch", "old")
-    config = config_of(tmp_path, mirroring(repository))
+    config = config_of(tmp_path, MIRROR_PROJECTS)
     mirror = mirror_of(repository, tmp_path / "v" / "mirrors")
 
     first = run(config, tmp_path)
@@ -64,7 +66,7 @@ def test_a_mirror_follows_its_repository(tmp_path: Path) -> None:
 
 
 def test_every_repository_below_a_source_is_mirrored(tmp_path: Path) -> None:
-    sync = GitSyncConfig(slug="s", source="projects", destination="mirrors")
+    sync = MIRROR_PROJECTS
     config = config_of(tmp_path, sync)
     projects = tmp_path / "v" / "projects"
     commit = commit_to(projects / "work" / "my app", "first")
@@ -164,24 +166,27 @@ def test_a_folder_that_cannot_be_read_can_be_excluded(tmp_path: Path) -> None:
 
 
 def test_a_mirror_shares_no_file_with_its_repository(tmp_path: Path) -> None:
-    repository = tmp_path / "origin"
+    repository = project(tmp_path)
     commit_to(repository, "first")
-    run(config_of(tmp_path, mirroring(repository)), tmp_path)
+    run(config_of(tmp_path, MIRROR_PROJECTS), tmp_path)
 
     objects = mirror_of(repository, tmp_path / "v" / "mirrors") / "objects"
     assert all(f.stat().st_nlink == 1 for f in objects.rglob("*") if f.is_file())
 
 
 def test_the_others_are_mirrored_when_one_fails(tmp_path: Path) -> None:
-    repository = tmp_path / "origin"
-    commit_to(repository, "first")
-    config = config_of(tmp_path, mirroring(tmp_path / "missing", repository))
-
-    result = run(config, tmp_path)
+    _serve_repository(tmp_path)
+    with _serving(tmp_path / "served", SimpleHTTPRequestHandler) as server:
+        sync = GitSyncConfig(
+            slug="s",
+            destination="mirrors",
+            repositories=[f"{server}/missing.git", f"{server}/a.git"],
+        )
+        result = run(config_of(tmp_path, sync), tmp_path)
 
     assert result.failure is SyncFailureKind.GIT
-    assert result.output.rstrip().endswith("missing.git")
-    assert (mirror_of(repository, tmp_path / "v" / "mirrors") / "HEAD").exists()
+    assert result.output.rstrip().endswith("127.0.0.1/missing.git")
+    assert (tmp_path / "v" / "mirrors" / "127.0.0.1" / "a.git" / "HEAD").exists()
 
 
 @pytest.mark.parametrize("hard_links", [False, True])
@@ -190,7 +195,7 @@ def test_the_mirror_of_a_repository_that_is_gone_stays(
     *,
     hard_links: bool,
 ) -> None:
-    sync = GitSyncConfig(slug="s", source="projects", destination="mirrors")
+    sync = MIRROR_PROJECTS
     config = config_of(tmp_path, sync, hard_links=hard_links)
     projects = tmp_path / "v" / "projects"
     commit_to(projects / "a", "first")
@@ -211,9 +216,9 @@ def test_the_mirror_of_a_repository_that_is_gone_stays(
 def test_a_hard_link_snapshot_shares_objects_and_leaves_the_older_ones_alone(
     tmp_path: Path,
 ) -> None:
-    repository = tmp_path / "origin"
+    repository = project(tmp_path)
     old = commit_to(repository, "first")
-    config = config_of(tmp_path, mirroring(repository), hard_links=True)
+    config = config_of(tmp_path, MIRROR_PROJECTS, hard_links=True)
     first = run(config, tmp_path)
 
     git(repository, "commit", "--quiet", "--amend", "--allow-empty", "-m", "rewritten")
@@ -227,7 +232,7 @@ def test_a_hard_link_snapshot_shares_objects_and_leaves_the_older_ones_alone(
     )
     assert git(before, "rev-parse", "HEAD") == old
     assert git(after, "rev-parse", "HEAD") == git(repository, "rev-parse", "HEAD")
-    assert git(after, "config", "remote.origin.url") == str(repository)
+    assert git(after, "config", "remote.origin.url") == f"{repository}/.git"
     git(before, "fsck", "--strict")
     git(after, "fsck", "--strict")
     shared = {f.stat().st_ino for f in (before / "objects").rglob("*") if f.is_file()}
@@ -237,7 +242,7 @@ def test_a_hard_link_snapshot_shares_objects_and_leaves_the_older_ones_alone(
 
 
 def test_a_dry_run_says_what_it_would_mirror_and_writes_nothing(tmp_path: Path) -> None:
-    sync = GitSyncConfig(slug="s", source="projects", destination="mirrors")
+    sync = MIRROR_PROJECTS
     config = config_of(tmp_path, sync)
     projects = tmp_path / "v" / "projects"
     commit_to(projects / "known", "first")
@@ -311,16 +316,35 @@ class _PrivateRepositories(SimpleHTTPRequestHandler):
         """Stay silent."""
 
 
-@pytest.fixture
-def private_server(tmp_path: Path) -> Iterator[str]:
-    """Serve ``<tmp_path>/served`` behind a password, and yield its URL."""
-    served = tmp_path / "served"
-    served.mkdir()
-    handler = partial(_PrivateRepositories, directory=str(served))
-    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+@contextmanager
+def _serving(
+    directory: Path,
+    handler: type[SimpleHTTPRequestHandler],
+) -> Generator[str]:
+    """Serve *directory* with *handler*, and yield its URL."""
+    directory.mkdir(exist_ok=True)
+    with ThreadingHTTPServer(
+        ("127.0.0.1", 0),
+        partial(handler, directory=str(directory)),
+    ) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         yield f"http://127.0.0.1:{server.server_port}"
         server.shutdown()
+
+
+def _serve_repository(tmp_path: Path) -> None:
+    """Put a repository in ``<tmp_path>/served/a.git``, as a file server needs it."""
+    commit_to(tmp_path / "origin", "first")
+    bare = tmp_path / "served" / "a.git"
+    git(tmp_path, "clone", "--quiet", "--bare", str(tmp_path / "origin"), str(bare))
+    git(bare, "update-server-info")
+
+
+@pytest.fixture
+def private_server(tmp_path: Path) -> Iterator[str]:
+    """Serve ``<tmp_path>/served`` behind a password, and yield its URL."""
+    with _serving(tmp_path / "served", _PrivateRepositories) as url:
+        yield url
 
 
 @pytest.mark.parametrize("for_this_server", [True, False])
@@ -330,10 +354,7 @@ def test_only_the_server_it_is_for_gets_the_password(
     *,
     for_this_server: bool,
 ) -> None:
-    commit_to(tmp_path / "origin", "first")
-    bare = tmp_path / "served" / "a.git"
-    git(tmp_path, "clone", "--quiet", "--bare", str(tmp_path / "origin"), str(bare))
-    git(bare, "update-server-info")
+    _serve_repository(tmp_path)
 
     proc = run_local_process(
         script_command(

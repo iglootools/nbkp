@@ -16,17 +16,17 @@ from typing import override
 import pytest
 from pydantic import SecretStr
 
-from nbkp.config import GitSyncConfig
 from nbkp.sync import SyncFailureKind, SyncWarningKind
 from nbkp.syncengine.process import run_local_process
 from nbkp.syncengine.script import script_command
 from tests.integration_fs.git_syncs import (
     GIT_ENVIRON,
+    MIRROR_PROJECTS,
     commit_to,
     config_of,
     git,
     mirror_of,
-    mirroring,
+    project,
     run,
 )
 
@@ -52,11 +52,11 @@ def test_the_files_of_every_commit_are_fetched_and_shared_with_nothing(
     tmp_path: Path,
 ) -> None:
     """Those of a source on the same disk would be hard links if git lfs had its way."""
-    repository = tmp_path / "origin"
+    repository = project(tmp_path)
     _commit_file(repository, "one")
     _commit_file(repository, "two")
 
-    result = run(config_of(tmp_path, mirroring(repository)), tmp_path)
+    result = run(config_of(tmp_path, MIRROR_PROJECTS), tmp_path)
 
     assert result.success, result.output
     assert not result.warnings
@@ -71,24 +71,10 @@ def test_the_files_of_every_commit_are_fetched_and_shared_with_nothing(
     assert (tmp_path / "restored" / "a.bin").read_text() == "two"
 
 
-def test_a_working_copy_below_a_source_has_its_files_fetched_too(
-    tmp_path: Path,
-) -> None:
-    sync = GitSyncConfig(slug="s", source="projects", destination="mirrors")
-    config = config_of(tmp_path, sync)
-    _commit_file(tmp_path / "v" / "projects" / "my app", "one")
-
-    result = run(config, tmp_path)
-
-    assert result.success, result.output
-    copied = _object(tmp_path / "v" / "mirrors" / "my app.git", "one")
-    assert (copied.read_text(), copied.stat().st_nlink) == ("one", 1)
-
-
 def test_an_unchanged_repository_is_not_looked_at_again(tmp_path: Path) -> None:
-    repository = tmp_path / "origin"
+    repository = project(tmp_path)
     _commit_file(repository, "one")
-    config = config_of(tmp_path, mirroring(repository))
+    config = config_of(tmp_path, MIRROR_PROJECTS)
     first = run(config, tmp_path)
     second = run(config, tmp_path, day=2)
     _commit_file(repository, "two")
@@ -101,9 +87,9 @@ def test_an_unchanged_repository_is_not_looked_at_again(tmp_path: Path) -> None:
 
 
 def test_a_sync_can_leave_them_out(tmp_path: Path) -> None:
-    repository = tmp_path / "origin"
+    repository = project(tmp_path)
     _commit_file(repository, "one")
-    sync = mirroring(repository).model_copy(update={"lfs": False})
+    sync = MIRROR_PROJECTS.model_copy(update={"lfs": False})
 
     result = run(config_of(tmp_path, sync), tmp_path)
 
@@ -152,9 +138,9 @@ def _mirror_script(tmp_path: Path, url: str, *, server: str = "") -> list[str]:
 
 
 def test_hard_link_snapshots_share_them(tmp_path: Path) -> None:
-    repository = tmp_path / "origin"
+    repository = project(tmp_path)
     _commit_file(repository, "one")
-    config = config_of(tmp_path, mirroring(repository), hard_links=True)
+    config = config_of(tmp_path, MIRROR_PROJECTS, hard_links=True)
     runs = [run(config, tmp_path)]
     _commit_file(repository, "two")
     runs += [run(config, tmp_path, day=2), run(config, tmp_path, day=3)]
@@ -170,11 +156,11 @@ def test_hard_link_snapshots_share_them(tmp_path: Path) -> None:
 
 def test_a_file_that_is_gone_from_the_source_is_a_warning(tmp_path: Path) -> None:
     """Failing would keep every later backup of the sync from being made."""
-    repository = tmp_path / "origin"
+    repository = project(tmp_path)
     _commit_file(repository, "one")
     _commit_file(repository, "two")
     _object(repository / ".git", "one").unlink()
-    config = config_of(tmp_path, mirroring(repository))
+    config = config_of(tmp_path, MIRROR_PROJECTS)
 
     results = [run(config, tmp_path), run(config, tmp_path, day=2)]
 
@@ -189,13 +175,13 @@ def test_a_file_that_is_gone_from_the_source_is_a_warning(tmp_path: Path) -> Non
 
 
 def test_any_other_problem_fails_the_sync(tmp_path: Path) -> None:
-    repository = tmp_path / "origin"
+    repository = project(tmp_path)
     _commit_file(repository, "one")
     git(repository, "config", "--file", ".lfsconfig", "lfs.url", "http://127.0.0.1:1/")
     git(repository, "add", "--all")
     git(repository, "commit", "--quiet", "-m", "elsewhere")
 
-    result = run(config_of(tmp_path, mirroring(repository)), tmp_path)
+    result = run(config_of(tmp_path, MIRROR_PROJECTS), tmp_path)
 
     assert result.failure is SyncFailureKind.GIT, result.output
     assert not result.warnings

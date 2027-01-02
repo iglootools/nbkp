@@ -135,7 +135,7 @@ lfs_inodes() {
 # Replaces the files that a mirror shares with the repository it is of, on the same disk,
 # by copies: git lfs hard-links them, and has no option against it.
 unshare_lfs() {
-  originals=$(git -C "${1#file://}" lfs env | sed -n 's/^LocalMediaDir=//p')
+  originals=$(git -C "$1" lfs env | sed -n 's/^LocalMediaDir=//p')
   { lfs_inodes "$originals"; lfs_inodes "$2/lfs/objects"; } | sort | uniq -d |
     while read -r _ path; do
       cp "$2/lfs/objects/$path" "$2/lfs/nbkp-copy" &&
@@ -167,7 +167,7 @@ fetch_lfs() {
     run_git -C "$mirror" lfs fetch --all origin >"$log" 2>&1
     fetched=$?
     case $1 in
-    /* | file://*) unshare_lfs "$1" "$mirror" || fetched=1 ;;
+    /*) unshare_lfs "$1" "$mirror" || fetched=1 ;;
     esac
     if [ "$fetched" -ne 0 ]; then
       problems=$(tr '\r' '\n' <"$log" | grep -Ev "$usual")

@@ -1160,7 +1160,7 @@ A name that ends in `/` is a directory.
 | `destination` | string | **required** | Sync endpoint the mirrors go into, as bare repositories |
 | `enabled` | boolean | `true` | Whether this sync is active |
 | `allow-remote` | boolean | `false` | Allow the sync's credentials and configuration files to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
-| `repositories` | list of strings | `[]` | URLs of the repositories to mirror, such as `https://github.com/iglootools/nbkp.git` or `git@example.com:notes.git` |
+| `repositories` | list of strings | `[]` | URLs of the repositories to mirror, such as `https://github.com/iglootools/nbkp.git` or `git@example.com:notes.git`. For those on a volume of the host that runs the sync, give `source` instead |
 | `exclude` | list of strings | `[]` | Folders below `source` to leave out, with every repository in them, as patterns such as `["vendor", "*-archive", "work/old"]` |
 | `lfs` | boolean | `true` | Whether to also fetch the files that Git LFS keeps out of a repository. Only a repository that uses it needs `git-lfs` |
 | `credential-id` | string | `null` | Id that the password or token for the server has in the `credential-provider`. Only for `https://` repositories, all on one server. Without it, git uses your own setup: a credential helper, or an SSH key |
@@ -1188,6 +1188,9 @@ syncs:
 - **Mirrors are filed by server and path**, such as
   `git.example.com/me/notes.git`. Those of a `source` keep their place below it:
   `work/app` becomes `work/app.git`. To restore one, `git clone` it.
+- **Repositories on a volume are given as a `source`.** A path or a `file://` address in
+  `repositories` is refused: nbkp would not know the volume it is on, so it could not
+  mount it, skip the sync while it is absent, or wait for the syncs that write there.
 - **A `source` gives what is committed.** Changes that are not, and all stashes but the
   last, are left out: use an rsync sync if they matter. It finds the working copies, and
   the bare repositories whose name ends in `.git`. Linked worktrees and submodules are
@@ -1792,6 +1795,7 @@ Each failure nbkp reports itself carries a stable error code:
 | `git-what-to-mirror` | A git sync has `repositories` or a `source`, not both |
 | `git-exclude-without-source` | `exclude` comes with a `source` |
 | `invalid-git-url` | Each of `repositories` is the URL of a git repository |
+| `git-local-path` | None of `repositories` is a directory of the host that runs the sync: the sync has a `source` instead |
 | `git-url-with-password` | No URL has a password in it |
 | `git-credential-server` | `credential-id` comes with `repositories` that are all `https://`, on one server |
 | `git-shared-mirror` | No two repositories have the same mirror |

@@ -172,6 +172,10 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
         ),
         Kind.GIT_EXCLUDE_WITHOUT_SOURCE: "`exclude` comes with a `source`",
         Kind.INVALID_GIT_URL: "Each of `repositories` is the URL of a git repository",
+        Kind.GIT_LOCAL_PATH: (
+            "None of `repositories` is a directory of the host that runs the sync: the"
+            " sync has a `source` instead"
+        ),
         Kind.GIT_URL_WITH_PASSWORD: "No URL has a password in it",
         Kind.GIT_CREDENTIAL_SERVER: (
             "`credential-id` comes with `repositories` that are all `https://`, on one"

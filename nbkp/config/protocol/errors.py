@@ -40,6 +40,7 @@ class ConfigValidationErrorKind(StrEnum):
     CONFIG_FILES_ON_REMOTE = auto()
     HARD_LINK_DESTINATION = auto()
     INVALID_GIT_URL = auto()
+    GIT_LOCAL_PATH = auto()
     GIT_URL_WITH_PASSWORD = auto()
     GIT_WHAT_TO_MIRROR = auto()
     GIT_EXCLUDE_WITHOUT_SOURCE = auto()

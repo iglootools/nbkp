@@ -56,7 +56,8 @@ as that of a restic repository can, refuse the path in the config, in each form
 the tool takes: `/mnt/usb/docs`, `docs`, `local:/mnt/usb/docs`,
 `file:///mnt/usb/docs`. Have the service name a `sync-endpoint` instead, have
 `Config.source_slug` or `Config.destination_slug` return it, and say so in the
-error. `RepositoryService` in `nbkp/config/protocol/service.py` does this.
+error. `RepositoryService` in `nbkp/config/protocol/service.py` does this, and
+so does `parse_git_url` in `nbkp/config/protocol/git.py`.
 
 **Why:** nbkp knows nothing of the volume behind a path. It would not mount the
 drive, nor check its sentinels, nor skip the sync while the drive is absent, nor

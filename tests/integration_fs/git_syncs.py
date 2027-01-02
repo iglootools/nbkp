@@ -92,13 +92,13 @@ def run(
     return result
 
 
-def mirroring(*repositories: Path) -> GitSyncConfig:
-    return GitSyncConfig(
-        slug="s",
-        destination="mirrors",
-        repositories=[str(r) for r in repositories],
-    )
+MIRROR_PROJECTS = GitSyncConfig(slug="s", source="projects", destination="mirrors")
+
+
+def project(tmp_path: Path) -> Path:
+    """Return where a repository goes for :data:`MIRROR_PROJECTS` to mirror it."""
+    return tmp_path / "v" / "projects" / "origin"
 
 
 def mirror_of(repository: Path, mirrors: Path) -> Path:
-    return mirrors / f"{str(repository).lstrip('/')}.git"
+    return mirrors / f"{repository.name}.git"
