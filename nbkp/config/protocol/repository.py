@@ -9,6 +9,11 @@ from nbkp.config.protocol.subdir import Subdir
 from nbkp.config.protocol.sync_base import ServiceSyncConfig, SyncEnd
 from nbkp.config.protocol.system_files import SystemFilters, every_preset
 
+REPOSITORY_DIR = "repository"
+"""Where a repository is, below the sync endpoint that holds it.
+
+Not the endpoint itself: the sentinel is there."""
+
 
 class RepositorySyncConfig(ServiceSyncConfig):
     """
@@ -35,6 +40,11 @@ class RepositorySyncConfig(ServiceSyncConfig):
         ),
     )
     system_filters: SystemFilters = Field(default_factory=every_preset)
+
+    @property
+    @override
+    def keeps_history(self) -> bool:
+        return True
 
     @property
     @override

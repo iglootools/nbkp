@@ -26,10 +26,14 @@ def source_node(sync: SyncConfig) -> str:
     return sync.source if sync.source is not None else f"{sync.type}.{sync.slug}"
 
 
-def destination_node(sync: SyncConfig) -> str:
-    """Return the graph node *sync* ends at, as :func:`source_node` for its source."""
+def destination_node(config: Config, sync: SyncConfig) -> str:
+    """
+    Return the graph node *sync* ends at, as :func:`source_node` for its source.
+
+    A repository on a volume is the sync endpoint that holds it, which others can read.
+    """
     return (
-        sync.destination if sync.destination is not None else f"{sync.type}.{sync.slug}"
+        config.destination_slug(sync) or sync.destination or f"{sync.type}.{sync.slug}"
     )
 
 

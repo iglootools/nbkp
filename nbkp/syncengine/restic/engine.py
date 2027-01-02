@@ -126,7 +126,7 @@ def describe_backup(
     """
     source = backed_up_directory(sync, config)
     host = host_suffix(sync, config, resolved_endpoints)
-    repository = _service(sync, config).repository
+    repository = config.repository_address(_service(sync, config))
     return (
         f"back up {source}{host} to {repository} with restic",
         *(f"without {pattern}" for pattern in sync.exclude),
@@ -164,7 +164,7 @@ def back_up(
             _PACKAGE,
             "backup.sh",
             "preview" if dry_run else "run",
-            _service(sync, config).repository,
+            config.repository_address(_service(sync, config)),
             backed_up_directory(sync, config),
             # Not the name of the host, which changes with the network on a laptop.
             config.sync_endpoints[sync.source].volume,
@@ -205,7 +205,7 @@ def check_service(
         config,
         resolved_endpoints,
         package=_PACKAGE,
-        args=(_service(sync, config).repository, str(timeout_seconds)),
+        args=(config.repository_address(_service(sync, config)), str(timeout_seconds)),
         credential_fn=credential_fn,
         run=run,
         classify=classify_answer,

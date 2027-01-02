@@ -10,12 +10,12 @@ from nbkp.cliwiring.runtime import runtime_of
 from nbkp.config import SyncsFile
 from nbkp.credentials import CredentialError
 from nbkp.credentials.output import credential_error_message
-from nbkp.services import build_variables, resolve_variables, without_previous
+from nbkp.services import resolve_variables, without_previous
 from nbkp.services.cli.common import (
     complete_services,
     fail,
     get_secret_command,
-    service_or_exit,
+    variables_or_exit,
 )
 from nbkp.services.output import format_not_started
 
@@ -46,7 +46,7 @@ def exec_cmd(
     """
     runtime = runtime_of(ctx)
     cfg = load_config_or_exit(runtime, config, syncs=SyncsFile.OPTIONAL)
-    variables = build_variables(service_or_exit(cfg, service), runtime.home())
+    variables = variables_or_exit(runtime, cfg, service)
     environ = without_previous(runtime.environ)
     try:
         values = resolve_variables(

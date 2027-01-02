@@ -15,6 +15,7 @@ from nbkp.config import (
 )
 from nbkp.config.output import format_validation_problem, sync_source_display
 
+_UUID = "5941f273-f73c-44c5-a3ef-fae7248db1b6"
 _KEYS = {"AWS_ACCESS_KEY_ID": "key-id", "AWS_SECRET_ACCESS_KEY": "key"}
 
 
@@ -85,16 +86,28 @@ def test_a_repository_has_a_password() -> None:
 
 @pytest.mark.parametrize(
     "repository",
-    ["/mnt/r", "rclone:kdrive:docs", "sftp:me@nas:/r", "rest:https://me@host/r"],
+    ["b2:bucket:r", "rclone:kdrive:docs", "sftp:me@nas:/r", "rest:https://me@host/r"],
 )
 def test_a_repository_is_where_restic_can_put_one(repository: str) -> None:
     Config.model_validate(_raw(service={"repository": repository}))
 
 
-@pytest.mark.parametrize("repository", ["", "docs", "./docs", "~/docs", "/a\nb"])
-def test_a_path_that_depends_on_where_it_runs_is_refused(repository: str) -> None:
+@pytest.mark.parametrize("repository", ["", "s3:https://h/a\nb"])
+def test_an_address_is_one_line(repository: str) -> None:
     kind, _ = _problem(_raw(service={"repository": repository}))
     assert kind == "string_pattern_mismatch"
+
+
+@pytest.mark.parametrize(
+    "repository",
+    ["/mnt/usb/r", "local:/mnt/usb/r", "file:///mnt/usb/r", "docs", "./docs", "~/docs"],
+)
+def test_a_path_is_refused_for_a_sync_endpoint(repository: str) -> None:
+    """With a path, nbkp would not know that the backup needs the drive."""
+    kind, message = _problem(_raw(service={"repository": repository}))
+    assert kind == ConfigValidationErrorKind.REPOSITORY_LOCAL_PATH
+    assert repository in message
+    assert "'sync-endpoint'" in message
 
 
 def test_a_repository_can_be_created_before_its_id_is_known() -> None:
@@ -146,6 +159,138 @@ def test_it_writes_to_a_service_only() -> None:
     kind, message = _problem(raw)
     assert kind == ConfigValidationErrorKind.SYNC_WITHOUT_SERVICE
     assert "destination has to be a service of type 'restic'" in message
+
+
+def _on_volume(
+    endpoint: dict[str, Any] | None = None,
+    volume: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Return a config whose repository is on a drive, and what the arguments change."""
+    raw = _raw()
+    raw["services"]["b2"] = {
+        "type": "restic",
+        "sync-endpoint": "drive",
+        "credential-id": "password",
+    }
+    raw["volumes"]["drive"] = volume or {"type": "local", "path": "/drive"}
+    raw["sync-endpoints"]["drive"] = {
+        "volume": "drive",
+        "subdir": "docs",
+        **(endpoint or {}),
+    }
+    return raw
+
+
+def _address(config: Config) -> str:
+    sync = config.syncs[SyncSlug("s")]
+    assert isinstance(sync, ResticSyncConfig)
+    return config.repository_address(config.service_of(sync, ResticService))
+
+
+def test_a_repository_can_be_on_a_volume() -> None:
+    config = Config.model_validate(_on_volume())
+    sync = config.syncs[SyncSlug("s")]
+
+    assert _address(config) == "/drive/docs/repository"
+    # So that the drive is mounted, checked, and waited for by what reads it.
+    assert [ep.slug for ep in config.endpoints_of(sync)] == ["docs", "drive"]
+    assert config.orphan_sync_endpoints() == []
+
+
+def test_what_copies_a_repository_waits_for_the_backup() -> None:
+    raw = _on_volume()
+    raw["sync-endpoints"]["copy"] = {"volume": "drive", "subdir": "copy"}
+    raw["syncs"]["copy"] = {"source": "drive", "destination": "copy"}
+    config = Config.model_validate(raw)
+    assert config.sync_predecessors(config.syncs) == {"s": set(), "copy": {"s"}}
+
+
+def test_a_repository_has_no_path_until_its_volume_is_mounted() -> None:
+    volume = {
+        "type": "local",
+        "mount": {"engine": "udisks", "device-uuid": _UUID},
+    }
+    config = Config.model_validate(_on_volume(volume=volume))
+    with pytest.raises(ValueError, match="mount path not resolved"):
+        _address(config)
+
+
+@pytest.mark.parametrize("has_both", [True, False])
+def test_a_repository_is_in_one_place(*, has_both: bool) -> None:
+    raw = _on_volume()
+    if has_both:
+        raw["services"]["b2"]["repository"] = "sftp:nas:/elsewhere"
+    else:
+        del raw["services"]["b2"]["sync-endpoint"]
+    kind, message = _problem(raw)
+    assert kind == ConfigValidationErrorKind.REPOSITORY_PLACE
+    assert ("Remove the other" in message) is has_both
+
+
+def test_the_endpoint_of_a_repository_must_exist() -> None:
+    raw = _on_volume()
+    raw["services"]["b2"]["sync-endpoint"] = "typo"
+    kind, message = _problem(raw)
+    assert kind == ConfigValidationErrorKind.UNKNOWN_REFERENCE
+    assert message == "Service 'b2' references unknown sync endpoint 'typo'"
+
+
+def test_several_syncs_can_back_up_to_a_repository_on_a_volume() -> None:
+    raw = _on_volume()
+    raw["sync-endpoints"]["other"] = {"volume": "here", "subdir": "other"}
+    raw["sync-endpoints"]["copy"] = {"volume": "here", "subdir": "copy"}
+    raw["syncs"]["s2"] = {"type": "restic", "source": "other", "destination": "b2"}
+    raw["syncs"]["copy"] = {"source": "drive", "destination": "copy"}
+    config = Config.model_validate(raw)
+    assert config.sync_predecessors(config.syncs)[SyncSlug("copy")] == {"s", "s2"}
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        {"type": "restic", "source": "other", "destination": "same-place"},
+        {"source": "other", "destination": "drive"},
+    ],
+    ids=["another repository", "mirror"],
+)
+def test_nothing_else_is_written_where_a_repository_is(other: dict[str, Any]) -> None:
+    raw = _on_volume()
+    raw["services"]["same-place"] = raw["services"]["b2"]
+    raw["sync-endpoints"]["other"] = {"volume": "drive", "subdir": "other"}
+    raw["syncs"]["s2"] = other
+    kind, message = _problem(raw)
+    assert kind == ConfigValidationErrorKind.SHARED_DESTINATION
+    assert message == "Syncs 's' and 's2' share destination endpoint 'drive'"
+
+
+def test_a_repository_is_not_in_what_it_backs_up() -> None:
+    raw = _on_volume()
+    raw["services"]["b2"]["sync-endpoint"] = "docs"
+    del raw["sync-endpoints"]["drive"]
+    assert _problem(raw)[0] == ConfigValidationErrorKind.SELF_SYNC
+
+
+def test_a_repository_has_no_snapshots_of_its_directory() -> None:
+    """It has its own history, and nbkp would prune what it knows nothing of."""
+    raw = _on_volume(endpoint={"snapshots": {"engine": "hard-link"}})
+    kind, message = _problem(raw)
+    assert kind == ConfigValidationErrorKind.REPOSITORY_WITH_SNAPSHOTS
+    assert "drive" in message
+
+
+def test_the_in_place_snapshots_of_its_volume_leave_it_out() -> None:
+    drive = {"type": "local", "path": "/drive"}
+    raw = _on_volume(volume=drive | {"in-place-snapshots": {"engine": "reflink"}})
+    raw["sync-endpoints"]["photos"] = {"volume": "drive", "subdir": "photos"}
+    config = Config.model_validate(raw)
+    assert [s.source.slug for s in config.in_place_snapshots()] == ["photos"]
+
+
+def test_a_repository_is_on_the_host_of_its_source() -> None:
+    raw = _on_volume(volume={"type": "remote", "ssh-endpoint": "nas", "path": "/v"})
+    raw["ssh-endpoints"] = {"nas": {"host": "nas.local"}}
+    kind, _ = _problem(raw)
+    assert kind == ConfigValidationErrorKind.SYNC_ACROSS_HOSTS
 
 
 def test_it_needs_a_repository_and_not_another_service() -> None:

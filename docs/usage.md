@@ -336,7 +336,9 @@ documents back, and starts with the limits of that provider:
 
 `nbkp sh` compiles the config into a bash script with every path and option
 baked in, for hosts without Python or to review the exact commands before
-running them.
+running them. It handles rsync syncs only
+([why](features.md#limitations-of-generated-scripts)), and takes and prunes
+their snapshots as `nbkp run` does.
 
 - **Endpoints are resolved once, at generation time.** `--location`,
   `--exclude-location` and `--network` apply then. A sync with a remote volume
@@ -992,6 +994,15 @@ can undo what a stolen key deleted.
 remote of rclone, and use `repository: rclone:my-drive:docs`. rclone's usual
 configuration then has the account, and its password goes in `credentials`, as
 `RCLONE_CONFIG_PASS`. The [MEGA tutorial](tutorials/restic-mega.md) does this.
+
+**For a repository on a volume**, such as a drive, name a sync endpoint of it in
+the service, as its `sync-endpoint`, and leave `repository` out. nbkp mounts the
+drive, and skips the sync when it is absent. The repository is the directory
+`repository` of that endpoint
+([example](config-reference.md#a-repository-on-a-volume)). To create the
+repository, run `nbkp preflight troubleshoot` with the drive connected. It
+prints the commands, which mount the drive first. The service needs the
+`repository-id` here too.
 
 ### Databases
 

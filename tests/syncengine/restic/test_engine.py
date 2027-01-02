@@ -21,7 +21,7 @@ from nbkp.syncengine.service import RefusalKind, ServiceState
 _SYNC = ResticSyncConfig(slug="s", destination="r", source="docs")
 
 
-def _config(repository: str = "/r", sync: ResticSyncConfig = _SYNC) -> Config:
+def _config(repository: str = "sftp:nas:/r", sync: ResticSyncConfig = _SYNC) -> Config:
     return Config(
         volumes={"v": LocalVolume(slug="v", path="/v")},
         services={
@@ -40,7 +40,7 @@ def _config(repository: str = "/r", sync: ResticSyncConfig = _SYNC) -> Config:
 @pytest.mark.parametrize(
     ("repository", "programs"),
     [
-        ("/r", ("restic",)),
+        ("sftp:nas:/r", ("restic",)),
         ("s3:https://s3.example.com/b", ("restic",)),
         ("rclone:kdrive:docs", ("restic", "rclone")),
     ],
@@ -67,7 +67,7 @@ def test_the_plan_says_what_is_deleted() -> None:
         update={"retention_rules": ResticRetentionConfig(last=3), "exclude": ["*.tmp"]},
     )
     assert describe_backup(sync, _config(sync=sync), resolved_endpoints={}) == (
-        "back up /v/docs to /r with restic",
+        "back up /v/docs to sftp:nas:/r with restic",
         "without *.tmp",
         "then delete its older snapshots, except for --keep-last=3",
     )

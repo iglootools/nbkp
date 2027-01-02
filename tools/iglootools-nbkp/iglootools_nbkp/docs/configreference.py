@@ -641,11 +641,50 @@ id. For one that exists, `nbkp preflight troubleshoot` prints the line to add.
   others, each with [the variables it reads](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html).
   `rclone:<remote>:<path>` reaches any other storage, with the rclone and the
   configuration of the host that runs the sync.
+- **For a repository on a volume, give `sync-endpoint`** and no `repository`
+  ([example](#a-repository-on-a-volume)). A path in `repository` is refused, as nbkp
+  would not know that the backup needs the volume.
 - **A password in the address is refused.** For a REST server, use
   `RESTIC_REST_USERNAME` and `RESTIC_REST_PASSWORD`.
 - **Several syncs can share a repository**, also of several machines. Data they have in
   common is stored once. Each only deletes its own snapshots, which restic finds by the
   slugs of the sync and of the volume: two machines must not have both in common.
+
+##### A repository on a volume
+
+The service names a sync endpoint, and the repository is the directory `repository`
+there. So nbkp mounts the drive for the backup, and skips the sync when it is absent:
+
+```yaml
+volumes:
+  usb-drive:
+    type: local
+    path: /mnt/usb-drive
+sync-endpoints:
+  docs:
+    volume: laptop
+    subdir: Documents
+  docs-on-usb:
+    volume: usb-drive
+    subdir: docs-history
+services:
+  docs-on-drive:
+    type: restic
+    sync-endpoint: docs-on-usb   # so it is in /mnt/usb-drive/docs-history/repository
+    repository-id: "90af9a3fe7"
+    credential-id: docs-restic
+syncs:
+  docs-to-drive:
+    type: restic
+    source: docs
+    destination: docs-on-drive
+```
+
+- **The endpoint is for this repository alone.** Several syncs can back up to it, and no
+  other sync writes there. One can read it, such as to copy the repository to a second
+  drive, and then waits for all those backups.
+- **It has no `snapshots`**, as the repository has its own history. The
+  `in-place-snapshots` of its volume leave it out too.
 
 ##### What the storage can see
 

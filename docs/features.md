@@ -27,6 +27,7 @@ Which features are proven and which are experimental is in
 - [Pre-flight Checks](#pre-flight-checks)
 - [Configuration](#configuration)
 - [Shell Script Generation (`sh`)](#shell-script-generation-sh)
+  - [Limitations of generated scripts](#limitations-of-generated-scripts)
 - [Outputs](#outputs)
 - [Production Readiness](#production-readiness)
   - [Help Make a Feature Production-Ready](#help-make-a-feature-production-ready)
@@ -154,6 +155,8 @@ rsync only.
   - The config has the id of the repository (`repository-id`), and a run backs
     up to no other one
   - With any storage restic supports, or a remote of rclone
+  - On a drive that is not always there: nbkp mounts it for the backup, and
+    skips the sync without it
 - **Database syncs**: dump PostgreSQL, MySQL, MariaDB and SQLite databases with
   their own tools (`type: database`), each into a file of its own
   - Every database of a server, new ones included, or only those you list
@@ -579,10 +582,12 @@ at load time with detailed error messages.
 
 ## Shell Script Generation (`sh`)
 
-The `sh` command compiles a config into a self-contained bash script that
-reproduces the same backup operations as `run`, without requiring Python or the
-config file at runtime. Useful for deploying backups on minimal systems or
-embedding scripts alongside the data they protect.
+The `sh` command compiles a config of rsync syncs into a self-contained bash
+script that backs up as `run` does, without requiring Python or the config file
+at runtime. Useful for deploying backups on minimal systems or embedding scripts
+alongside the data they protect. It handles
+[rsync syncs only](#limitations-of-generated-scripts) for now, with all their
+snapshots.
 
 - **Standalone bash scripts**: no Python or config file required at runtime
 - **Portable paths**: `--relative-src` / `--relative-dst` make paths relative to
@@ -591,14 +596,31 @@ embedding scripts alongside the data they protect.
   `--strictness` and `--help`, and exit with `nbkp run`'s codes (2 on a usage
   error)
 - **Full feature parity for rsync syncs**: rsync, SSH options, filters,
-  snapshots with every engine, pre-flight checks (sentinels gate syncs exactly
-  as in `run`), strictness, dependency ordering, failure propagation
+  snapshots, pre-flight checks (sentinels gate syncs exactly as in `run`),
+  strictness, dependency ordering, failure propagation
+- **The same snapshots as `run`**: the script takes them with any engine (btrfs,
+  ZFS, reflinks or hard links), points `latest` to the new one, and deletes the
+  old ones that `retention-rules` does not keep
 - **In-place snapshots** too, after the sync that writes the folder and before
   those that read it
-- **Only rsync syncs yet**: a config with an enabled sync of another type is
-  refused, naming it
 - **Disabled syncs preserved**: appear as commented-out blocks for easy
   re-enabling
+
+### Limitations of generated scripts
+
+- **Only rsync syncs**, with their snapshots: `sh` refuses a config with an
+  enabled sync of another type, and names the sync. Use `nbkp run` for that
+  config, or set `enabled: false` on the sync.
+- **No passwords**: a script cannot ask a
+  [credential provider](#mount-management) for a secret, and `sh` writes none
+  into the file. This is one of the main reasons for the limit above, since most
+  other types of sync can need a password or a token.
+- **No mounting**: unlocking an encrypted drive needs its passphrase, so mount
+  the volumes with `nbkp disks mount` before running the script.
+
+The header of each script lists the smaller differences from `run`.
+[usage.md](usage.md#sh--generate-a-standalone-backup-shell-script) says how to
+generate and run one.
 
 ## Outputs
 

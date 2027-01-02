@@ -2105,7 +2105,7 @@ inside the command string sent over SSH.
 - **Snapshot names read back from the destination** are filtered to
   timestamp-shaped names before use.
 
-Only rsync syncs, and the snapshots of their sources, are supported yet (see
+Only rsync syncs, with all their snapshots, are supported yet (see
 [Command Syncs](#command-syncs)). What `sh` deliberately leaves out of `run` is
 listed, with the reasons, in the header of every generated script: mount
 management, endpoint re-selection, Rich and JSON output, Paramiko-only SSH
@@ -2516,10 +2516,10 @@ source, through a script (`backup.sh`), then `restic forget --prune` when it has
 wrong password. Why nbkp runs restic itself is in
 [ADR-007](architecture-decision-record.md#adr-007--run-restic-itself-and-not-a-wrapper-around-it).
 
-- **restic has the history.** The destination is a service, so nbkp takes no
-  snapshot and prunes none. `retention-rules` looks like that of a sync
-  endpoint, but restic applies it, and keeps the last snapshot of a period where
-  nbkp keeps the first. Its rules are a model of their own for that reason.
+- **restic has the history.** nbkp takes no snapshot of the repository and
+  prunes none. `retention-rules` looks like that of a sync endpoint, but restic
+  applies it, and keeps the last snapshot of a period where nbkp keeps the
+  first. Its rules are a model of their own for that reason.
 - **The sync finds its snapshots by a tag and a host,** `nbkp:<slug>` and the
   slug of the volume. It forgets no others, so a repository can be shared. The
   name of the machine is not used, as that of a laptop changes with the network.
@@ -2556,6 +2556,15 @@ wrong password. Why nbkp runs restic itself is in
   service only. The config loads without one, as `nbkp services exec` needs it
   to create the repository. 10 characters are enough, as `restic init` prints no
   more, and the id guards against mistakes, not against an attacker.
+- **A repository on a volume is in a sync endpoint**, which the service names,
+  and `Config.destination_slug` says it is what the sync writes to. So nbkp
+  mounts the drive, checks the sentinel and skips the sync without it, as for
+  any other destination. A path in the service is refused
+  (`REPOSITORY_LOCAL_PATH`): nbkp would only see a repository that is missing,
+  and could advise creating one in the empty directory where the drive goes. The
+  repository is in the directory `repository` of the endpoint, as the endpoint
+  itself already holds the sentinel. Several syncs can write to it, and the
+  graph shows what reads it below the first of them.
 - **Secrets** go in the variables that restic and its storage read. Those that
   would replace the password or the repository (`RESTIC_PASSWORD_COMMAND` and
   such) are unset in the script, and refused in `credentials`.

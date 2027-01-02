@@ -216,8 +216,8 @@ If you need server-to-server replication:
 - Snapshots are for volumes only -- an rclone copy in cloud storage is the
   latest one, unless the provider keeps versions itself. A restic repository has
   its own snapshots.
-- Generated scripts (`nbkp sh`) handle rsync syncs only, and the snapshots of
-  their sources.
+- Generated scripts (`nbkp sh`) handle rsync syncs only, with all their
+  snapshots.
 - GitHub, GitLab and Forgejo backups hold the repositories, their LFS files and
   their wikis, not issues or pull request discussions.
 - No bidirectional sync -- one-way copies, on purpose.

@@ -22,6 +22,7 @@ from nbkp.config import (
     GitlabService,
     RcloneService,
     RemoteVolume,
+    RepositoryService,
     ResticService,
     Service,
     ServiceSlug,
@@ -53,15 +54,26 @@ type Variables = Mapping[str, str | Secret | SecretCommand]
 """The variables to set, by name."""
 
 
-def build_variables(service: Service, home: Path) -> Variables:
-    """Return the variables that give the tool of *service* what nbkp knows of it."""
-    variables = _variables_of(service, home)
+def build_variables(
+    service: Service,
+    home: Path,
+    *,
+    repository: str | None = None,
+) -> Variables:
+    """
+    Return the variables that give the tool of *service* what nbkp knows of it.
+
+    *repository* is where its repository is, for one without an address in the config
+    (:func:`find_repository`).
+    """
+    variables = _variables_of(service, home, repository)
     return {name: value for name, value in variables.items() if value is not None}
 
 
 def _variables_of(
     service: Service,
     home: Path,
+    repository: str | None,
 ) -> Mapping[str, str | Secret | SecretCommand | None]:
     """Return the variables of *service*, ``None`` for what the config leaves out."""
     credential_id = service.credential_id
@@ -79,7 +91,7 @@ def _variables_of(
             }
         case ResticService():
             return {
-                "RESTIC_REPOSITORY": service.repository,
+                "RESTIC_REPOSITORY": service.repository or repository,
                 **{
                     name: Secret(variable_id)
                     for name, variable_id in service.secret_variables.items()
@@ -178,12 +190,27 @@ def without_previous(environ: Mapping[str, str]) -> dict[str, str]:
     return {name: value for name, value in environ.items() if name not in left_out}
 
 
+def find_repository(config: Config, slug: ServiceSlug) -> str | None:
+    """
+    Return where the repository of a service is, if it has one and that is known.
+
+    It is not for one on a volume that gets its path when it is mounted.
+    """
+    service = config.services[slug]
+    if not isinstance(service, RepositoryService):
+        return None
+    try:
+        return config.repository_address(service)
+    except ValueError:
+        return None
+
+
 def find_only_host(config: Config, slug: ServiceSlug) -> SshEndpointSlug | None:
     """
     Return the remote host that the setup of a service is for, ``None`` for this one.
 
     rclone's configuration file is on the host that runs the sync, unless nbkp sends it
-    from here. A restic repository can be a path there, or need that rclone, and the
+    from here. A repository can be a path there, or need that rclone, and the
     address of a database is as seen from there. With a sync on this machine too, or
     none at all, they are taken to be right here.
     """
@@ -191,7 +218,7 @@ def find_only_host(config: Config, slug: ServiceSlug) -> SshEndpointSlug | None:
         case (
             ForgeService()
             | RcloneService(send_config_file=True)
-            | ResticService(is_on_host=False)
+            | RepositoryService(is_on_host=False)
         ):
             return None
     hosts = [

@@ -25,6 +25,7 @@ from nbkp.config import (
     SshEndpoint,
     SyncConfig,
     SyncEndpoint,
+    UdisksMountConfig,
 )
 from nbkp.services import (
     SERVICE_VARIABLES,
@@ -33,6 +34,7 @@ from nbkp.services import (
     Variables,
     build_variables,
     find_only_host,
+    find_repository,
     previous_variables,
     resolve_variables,
     without_previous,
@@ -238,7 +240,7 @@ def test_a_forge_is_the_same_from_every_host() -> None:
 
 @pytest.mark.parametrize(
     ("repository", "expected"),
-    [("/srv/r", "nas"), ("rclone:drive:r", "nas"), ("s3:https://s3/b", None)],
+    [("rclone:drive:r", "nas"), ("s3:https://s3/b", None)],
 )
 def test_a_repository_in_a_bucket_is_the_same_from_every_host(
     repository: str,
@@ -266,3 +268,46 @@ def test_a_repository_in_a_bucket_is_the_same_from_every_host(
         },
     )
     assert find_only_host(config, ServiceSlug("s")) == expected
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [("/v", "/v/drive/repository"), (None, None)],
+)
+def test_a_repository_on_a_volume_is_found_when_its_path_is_known(
+    path: str | None,
+    expected: str | None,
+) -> None:
+    """Some paths are only known once the volume is mounted."""
+    config = Config(
+        volumes={
+            "v": LocalVolume(
+                slug="v",
+                path=path,
+                mount=UdisksMountConfig(
+                    engine="udisks",
+                    device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6",
+                ),
+            ),
+        },
+        services={
+            "s": ResticService(
+                slug="s",
+                type="restic",
+                sync_endpoint="drive",
+                credential_id=_ID,
+            ),
+        },
+        sync_endpoints={
+            "drive": SyncEndpoint(slug="drive", volume="v", subdir="drive"),
+        },
+    )
+    repository = find_repository(config, ServiceSlug("s"))
+
+    assert repository == expected
+    variables = build_variables(
+        config.services[ServiceSlug("s")],
+        Path("/home/me"),
+        repository=repository,
+    )
+    assert variables.get("RESTIC_REPOSITORY") == expected

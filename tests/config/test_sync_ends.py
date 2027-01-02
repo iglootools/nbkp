@@ -25,7 +25,7 @@ def _raw(**syncs: dict[str, Any]) -> dict[str, Any]:
             "hub": {"type": "github", "credential-id": "t"},
             "history": {
                 "type": "restic",
-                "repository": "/srv/history",
+                "repository": "sftp:nas:/srv/history",
                 "credential-id": "p",
             },
         },

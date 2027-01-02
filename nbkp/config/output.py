@@ -13,6 +13,7 @@ from rich.text import Text
 
 from nbkp.config import (
     DISKS_FILE,
+    REPOSITORY_DIR,
     SYNCS_FILE,
     CommandSyncConfig,
     Config,
@@ -31,7 +32,8 @@ from nbkp.config import (
     RcloneSyncConfig,
     ReferenceKind,
     RemoteVolume,
-    ResticService,
+    RepositoryService,
+    RepositorySyncConfig,
     ResticSyncConfig,
     RetentionConfig,
     RsyncSyncConfig,
@@ -203,7 +205,7 @@ def sync_source_display(sync: SyncConfig, config: Config) -> str:
     match sync:
         case (
             RcloneSyncConfig(source_subdir=str(subdir))
-            | ResticSyncConfig(source_subdir=str(subdir))
+            | RepositorySyncConfig(source_subdir=str(subdir))
         ):
             separator = "/" if ":" in display else ":/"
             return f"{display}{separator}{subdir}"
@@ -403,20 +405,22 @@ def _services_table(config: Config) -> Table:
         table.add_row(
             service.slug,
             service.type,
-            Text(_service_address(service)),
+            Text(_service_address(service, config)),
             Text(", ".join(service.credential_ids)),
         )
     return table
 
 
-def _service_address(service: Service) -> str:
+def _service_address(service: Service, config: Config) -> str:
     match service:
         case ForgeService():
             return service.url
         case RcloneService():
             return f"{service.remote}:"
-        case ResticService():
-            return service.repository
+        case RepositoryService(sync_endpoint=str(slug)):
+            return f"in {sync_endpoint_display(config.sync_endpoints[slug])}"
+        case RepositoryService():
+            return service.repository or ""
         case DatabaseService():
             return service.address
 
@@ -519,6 +523,7 @@ _REFERENCES: dict[ReferenceKind, tuple[str, str]] = {
     ReferenceKind.SSH_ENDPOINT: ("Volume", "references unknown ssh-endpoint"),
     ReferenceKind.VOLUME: ("Sync endpoint", "references unknown volume"),
     ReferenceKind.ON_VOLUME: ("Volume", "has an on-volume that is not known:"),
+    ReferenceKind.SYNC_ENDPOINT: ("Service", "references unknown sync endpoint"),
     ReferenceKind.SOURCE: ("Sync", "references unknown source"),
     ReferenceKind.DESTINATION: ("Sync", "references unknown destination"),
 }
@@ -744,6 +749,12 @@ def _service_problem(kind: _ServiceErrorKind, ctx: Mapping[str, Any]) -> str:
             | ConfigValidationErrorKind.RESERVED_RESTIC_OPTION
         ):
             return _restic_problem(kind, ctx)
+        case (
+            ConfigValidationErrorKind.REPOSITORY_PLACE
+            | ConfigValidationErrorKind.REPOSITORY_LOCAL_PATH
+            | ConfigValidationErrorKind.REPOSITORY_WITH_SNAPSHOTS
+        ):
+            return _repository_problem(kind, ctx)
         case ConfigValidationErrorKind.DATABASE_WHAT_TO_DUMP:
             return (
                 f"Sync '{ctx['sync']}' reads SQLite files, and does not say which: list"
@@ -759,6 +770,45 @@ def _service_problem(kind: _ServiceErrorKind, ctx: Mapping[str, Any]) -> str:
                     if ctx["is_file"]
                     else "cannot name a dump: it has a '/' or starts with a '.'"
                 )
+            )
+
+
+type _RepositoryErrorKind = Literal[
+    ConfigValidationErrorKind.REPOSITORY_PLACE,
+    ConfigValidationErrorKind.REPOSITORY_LOCAL_PATH,
+    ConfigValidationErrorKind.REPOSITORY_WITH_SNAPSHOTS,
+]
+
+
+def _repository_problem(kind: _RepositoryErrorKind, ctx: Mapping[str, Any]) -> str:
+    """Return the sentence for a rule on where a repository is."""
+    match kind:
+        case ConfigValidationErrorKind.REPOSITORY_PLACE if ctx["has_both"]:
+            return (
+                f"Service '{ctx['service']}' has a 'repository' and a 'sync-endpoint':"
+                " its repository is in one of them. Remove the other"
+            )
+        case ConfigValidationErrorKind.REPOSITORY_PLACE:
+            return (
+                f"Nothing says where the repository of service '{ctx['service']}' is."
+                " Give it a 'repository', its address, or a 'sync-endpoint', for one"
+                " on a drive"
+            )
+        case ConfigValidationErrorKind.REPOSITORY_LOCAL_PATH:
+            return (
+                f"{ctx['repository']!r} is not the address of a remote repository. For"
+                " one on a volume of the host that runs the sync, replace 'repository'"
+                " with 'sync-endpoint', the name of a sync endpoint there. nbkp then"
+                " mounts the volume, skips the backup while it is absent, and has the"
+                " syncs that copy the repository wait for the backup. The repository"
+                f" is the directory '{REPOSITORY_DIR}' of that sync endpoint: move an"
+                " existing one there"
+            )
+        case ConfigValidationErrorKind.REPOSITORY_WITH_SNAPSHOTS:
+            return (
+                f"Service '{ctx['service']}' has its repository in"
+                f" '{ctx['endpoint']}', which has 'snapshots'. The repository has its"
+                " own history: remove them"
             )
 
 
@@ -1122,6 +1172,12 @@ def format_validation_problem(
             | ConfigValidationErrorKind.INVALID_DATABASE_NAME
         ):
             return _service_problem(kind, ctx)
+        case (
+            ConfigValidationErrorKind.REPOSITORY_PLACE
+            | ConfigValidationErrorKind.REPOSITORY_LOCAL_PATH
+            | ConfigValidationErrorKind.REPOSITORY_WITH_SNAPSHOTS
+        ):
+            return _repository_problem(kind, ctx)
         case ConfigValidationErrorKind.REMOTE_MERGE_FILTER:
             return (
                 f"Sync '{ctx['sync']}' is remote-to-remote and reads a filter file"

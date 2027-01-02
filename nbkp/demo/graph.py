@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum, auto
 
 from nbkp.config import (
+    REPOSITORY_DIR,
     CommandSyncConfig,
     Config,
     CredentialId,
@@ -67,7 +68,6 @@ S3_REMOTE = "demo-s3"
 RCLONE_CONFIG = ".config/nbkp-demo/rclone.conf"
 """That configuration, below the home directory on the storage host."""
 
-RESTIC_REPOSITORY = f"{REMOTE_XFS_PATH}/restic"
 RESTIC_CREDENTIAL = CredentialId("demo-restic")
 
 PACKAGES_FILE = "packages.txt"
@@ -79,6 +79,8 @@ SERVICES_ON_XFS = f"{REMOTE_XFS_PATH}/services"
 """Where the dumps are, for reflinks to take theirs."""
 SERVICES_IN_FOLDER = f"{REMOTE_BACKUP_PATH}/services"
 """Where both are without special rights, for hard links to take their snapshots."""
+
+RESTIC_REPOSITORY = f"{SERVICES_ON_XFS}/restic/{REPOSITORY_DIR}"
 
 DRIVE_PLUGGED_IN = VolumeSlug("drive-plugged-in")
 DRIVE_MISSING = VolumeSlug("drive-missing")
@@ -103,6 +105,7 @@ _S3 = ServiceSlug("s3")
 _FORGE = ServiceSlug("forge")
 _DATABASE_SERVER = ServiceSlug("database-server")
 _RESTIC = ServiceSlug("restic")
+_RESTIC_FOLDER = SyncEndpointSlug("ep-restic")
 
 
 class GraphPart(StrEnum):
@@ -139,6 +142,10 @@ class _Place:
             subdir=subdir,
             snapshots=self.snapshots,
         )
+
+    def for_repository(self, slug: SyncEndpointSlug, subdir: str) -> SyncEndpoint:
+        """Return an endpoint without snapshots, as a repository has its own."""
+        return SyncEndpoint(slug=slug, volume=self.volume.slug, subdir=subdir)
 
 
 @dataclass(frozen=True)
@@ -201,11 +208,7 @@ def extend_chain_config(
         *([_s3(dumps=dumps)] if GraphPart.S3 in parts else []),
         *(
             [
-                _restic(
-                    restic_repository(privileged=privileged),
-                    repository_id,
-                    dumps=dumps,
-                ),
+                _restic(dumps_place, repository_id, dumps=dumps),
             ]
             if GraphPart.RESTIC in parts and repository_id is not None
             else []
@@ -539,17 +542,25 @@ def _s3(*, dumps: bool) -> _Fragment:
 
 def restic_repository(*, privileged: bool) -> str:
     """Return the folder of the storage host where the restic repository is."""
-    return RESTIC_REPOSITORY if privileged else f"{REMOTE_BACKUP_PATH}/restic"
+    return (
+        RESTIC_REPOSITORY
+        if privileged
+        else f"{SERVICES_IN_FOLDER}/restic/{REPOSITORY_DIR}"
+    )
 
 
-def _restic(repository: str, repository_id: str, *, dumps: bool) -> _Fragment:
+def _restic(place: _Place, repository_id: str, *, dumps: bool) -> _Fragment:
     """Back up to one repository, where each sync only deletes its own snapshots."""
     return _Fragment(
+        volumes={place.volume.slug: place.volume},
+        sync_endpoints={
+            _RESTIC_FOLDER: place.for_repository(_RESTIC_FOLDER, "restic"),
+        },
         services={
             _RESTIC: ResticService(
                 slug=_RESTIC,
                 type="restic",
-                repository=repository,
+                sync_endpoint=_RESTIC_FOLDER,
                 repository_id=repository_id,
                 credential_id=RESTIC_CREDENTIAL,
             ),

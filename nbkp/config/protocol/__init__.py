@@ -25,7 +25,7 @@ from nbkp.config.protocol.in_place_snapshots import (
     VolumeInPlaceSnapshotsConfig,
 )
 from nbkp.config.protocol.rclone import RcloneSyncConfig
-from nbkp.config.protocol.repository import RepositorySyncConfig
+from nbkp.config.protocol.repository import REPOSITORY_DIR, RepositorySyncConfig
 from nbkp.config.protocol.restic import ResticRetentionConfig, ResticSyncConfig
 from nbkp.config.protocol.retention import PeriodCount, RetentionConfig, RetentionRule
 from nbkp.config.protocol.service import (
@@ -122,6 +122,7 @@ __all__ = [
     "DESTINATION_PLACEHOLDER",
     "LOCAL_HOST_SLUG",
     "PASSPHRASE_ENV_PREFIX",
+    "REPOSITORY_DIR",
     "SLUG_RULE",
     "SOURCE_PLACEHOLDER",
     "SYSTEM_FILES",

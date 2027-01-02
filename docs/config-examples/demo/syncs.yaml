@@ -17,9 +17,9 @@ services:
     config-file: ~/.config/nbkp-demo/rclone.conf
   restic:
     credential-id: demo-restic
-    type: restic
-    repository: /srv/xfs-backups/restic
+    sync-endpoint: ep-restic
     repository-id: 90af9a3fe7
+    type: restic
 
 sync-endpoints:
   ep-src-local-bare:
@@ -78,6 +78,9 @@ sync-endpoints:
   ep-drive-packages:
     volume: drive-plugged-in
     subdir: packages
+  ep-restic:
+    volume: stage-remote-services-xfs
+    subdir: restic
 
 syncs:
   step-1:
@@ -148,9 +151,9 @@ syncs:
       - demo
     layout: flat
   dump-database:
-    allow-remote: true
     source: database-server
     destination: ep-databases
+    allow-remote: true
     type: database
     databases:
       - notes
@@ -219,15 +222,15 @@ syncs:
     path: backups/databases
   back-up-files-to-restic:
     source: ep-stage-remote-hl
-    allow-remote: true
     destination: restic
+    allow-remote: true
     type: restic
     retention-rules:
       last: 5
   back-up-databases-to-restic:
     source: ep-databases
-    allow-remote: true
     destination: restic
+    allow-remote: true
     type: restic
     retention-rules:
       last: 5
