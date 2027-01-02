@@ -8,8 +8,10 @@ from typing import Annotated
 import typer
 from rich.console import Console
 
+from nbkp.cliwiring.completion import complete_names
 from nbkp.cliwiring.config import (
     load_config_files_or_exit,
+    require_known_services,
     require_known_syncs,
     require_known_volumes,
     resolve_endpoints,
@@ -59,6 +61,20 @@ def lock_cmd(
     volume: VOLUME_OPTION = None,
     sync: SYNC_OPTION = None,
     *,
+    service: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--service",
+            help=(
+                "Service(s) to accept the new address of, such as a database that"
+                " moved, or the new repository of"
+            ),
+            autocompletion=complete_names(
+                lambda config, _: config.services,
+                syncs=SyncsFile.OPTIONAL,
+            ),
+        ),
+    ] = None,
     prune: Annotated[
         bool,
         typer.Option(
@@ -95,10 +111,10 @@ def lock_cmd(
     the whole config, and is what accepts a change.
 
     It mounts the drives, and adds what is new. What conflicts with the lock is left as
-    it is, and shown: another drive or folder than before, or a destination that gets
-    another source. Correct the config or the drive. If it is meant, accept it by its
-    name, with --volume or --sync. A drive that is not there keeps what the lock has of
-    it, until the next time.
+    it is, and shown: another drive or folder than before, a service at another address,
+    or a destination that gets another source. Correct the config or the drive. If it is
+    meant, accept it by its name, with --volume, --sync or --service. A drive that is
+    not there keeps what the lock has of it, until the next time.
 
     When something was renamed in the config, or removed from it, run it with --prune
     first.
@@ -106,9 +122,9 @@ def lock_cmd(
     Exits with code 1 when something conflicts, or has no id yet: nbkp init gives it
     one.
     """
-    names_some = bool(volume) or bool(sync)
+    names_some = any((volume, sync, service))
     if sum((prune, reset, names_some)) > 1:
-        message = "give only one of them, or --volume and --sync"
+        message = "give only one of them, or --volume, --sync and --service"
         raise typer.BadParameter(message, param_hint="--prune, --reset")
     runtime = runtime_of(ctx)
     loaded = load_config_files_or_exit(
@@ -126,6 +142,7 @@ def lock_cmd(
         cfg,
         require_known_volumes(cfg, volume, output) or (),
         require_known_syncs(cfg, sync, output) or (),
+        require_known_services(cfg, service, output) or (),
     )
     request = LockRequest(lock_file, scope, is_reset=reset, dry_run=dry_run)
     if not reset:

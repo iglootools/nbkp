@@ -5,8 +5,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from nbkp.config import (
+    BaseSyncConfig,
     Config,
-    RcloneSyncConfig,
     RepositorySyncConfig,
     SyncSlug,
     VolumeSlug,
@@ -34,7 +34,6 @@ from nbkp.lockfile import Lock, read_lock_file, write_lock_file
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
 from nbkp.syncengine.engines import check_service
-from nbkp.syncengine.host import host_volume
 from nbkp.syncengine.rclone.mega import MegaReachability
 from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer, ServiceState
 
@@ -63,7 +62,7 @@ class ServiceResult:
     @property
     def is_refused(self) -> bool:
         """Return whether it is there, and could not be looked at."""
-        return self.look is None and self.answer.state is not ServiceState.NO_ANSWER
+        return self.answer.state not in {ServiceState.READY, ServiceState.NO_ANSWER}
 
 
 @dataclass(frozen=True)
@@ -141,7 +140,8 @@ def update_lock(
     looks = list(look_at_volumes(around))
     services = _look_at_services(around, looks, credential_fn, on_service)
     found = [service.look for service in services if service.look is not None]
-    done = update(config, lock, looks, request.scope, found)
+    answered = [s.sync_slug for s in services if s.answer.state is ServiceState.READY]
+    done = update(config, lock, looks, request.scope, found, answered=answered)
     if done.lock != former and not request.dry_run:
         write_lock_file(request.lock_file, done.lock)
     lost = forgotten(former, done.lock) if request.is_reset else Forgotten((), ())
@@ -179,7 +179,7 @@ def _look_at_services(
 
 
 def _is_away(
-    sync: RcloneSyncConfig | RepositorySyncConfig,
+    sync: BaseSyncConfig,
     around: Surroundings,
     there: Collection[VolumeSlug],
 ) -> bool:
@@ -190,13 +190,14 @@ def _is_away(
         if isinstance(sync, RepositorySyncConfig)
         else None
     )
-    return location_excluded(host_volume(sync, config), around.resolved) or (
-        endpoint is not None and endpoint.volume not in there
-    )
+    return location_excluded(
+        config.volumes[config.endpoints_of(sync)[0].volume],
+        around.resolved,
+    ) or (endpoint is not None and endpoint.volume not in there)
 
 
 def _look_at_service(
-    sync: RcloneSyncConfig | RepositorySyncConfig,
+    sync: BaseSyncConfig,
     before: Sequence[ServiceLook],
     around: Surroundings,
     credential_fn: CredentialFn,
@@ -213,6 +214,7 @@ def _look_at_service(
             mega=mega,
         )
     except CredentialError as e:
-        return ServiceResult(sync.slug, credential_error=e)
+        refused = ServiceAnswer(ServiceState.REFUSED)
+        return ServiceResult(sync.slug, answer=refused, credential_error=e)
     look = tell_service(sync, answer, before, config, around.lock)
     return ServiceResult(sync.slug, look, answer)

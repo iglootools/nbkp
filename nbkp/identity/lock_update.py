@@ -22,18 +22,23 @@ from nbkp.identity.look import PlaceLook, VolumeLook
 from nbkp.identity.places import PlaceStatus
 from nbkp.identity.scope import Scope
 from nbkp.identity.services import (
+    AddressLook,
     RepositoryLook,
     ServiceLook,
     destination_end,
-    source_end,
+    source_ends,
     tell_all,
 )
 from nbkp.lockfile import (
     CloudFolder,
+    Commands,
     EndSlug,
+    GitServer,
     Lock,
+    PlaceSlug,
     Repository,
     RepositoryId,
+    ServiceSource,
 )
 
 
@@ -86,15 +91,15 @@ def sources_of(config: Config, lock: Lock) -> dict[EndSlug, ConfigSources]:
     """Return the sources of each destination, also of the syncs that are disabled."""
     sources: dict[EndSlug, ConfigSources] = {}
     for sync in config.syncs.values():
-        destination, source = destination_end(sync, config), source_end(sync, config)
+        destination, ends = destination_end(sync, config), source_ends(sync, config)
         if destination is None:
             continue
         before = sources.get(destination, ConfigSources())
-        place = lock.end(source) if source is not None else None
+        places = [lock.end(end) for end in ends]
         sources[destination] = ConfigSources(
             (*before.syncs, sync.slug),
-            before.ids | ({place.id} if place is not None else set()),
-            before.has_unknown or place is None,
+            before.ids | {place.id for place in places if place is not None},
+            before.has_unknown or not places or None in places,
         )
     return sources
 
@@ -106,7 +111,8 @@ class Leftovers:
     volumes: tuple[VolumeSlug, ...] = ()
     endpoints: tuple[SyncEndpointSlug, ...] = ()
     folders: tuple[CloudFolder, ...] = ()
-    repositories: tuple[Repository, ...] = ()
+    services: tuple[Repository | ServiceSource, ...] = ()
+    git_servers: tuple[GitServer, ...] = ()
     sources: Mapping[EndSlug, tuple[UUID, ...]] = field(default_factory=dict)
     """By destination, those that no sync copies there any more."""
 
@@ -117,7 +123,8 @@ class Leftovers:
                 self.volumes,
                 self.endpoints,
                 self.folders,
-                self.repositories,
+                self.services,
+                self.git_servers,
                 self.sources,
             ),
         )
@@ -136,13 +143,26 @@ def leftovers(config: Config, lock: Lock) -> Leftovers:
             s for s in lock.sync_endpoints if s not in config.sync_endpoints
         ),
         folders=tuple(f for f in lock.cloud_folders if f not in used),
-        repositories=tuple(
-            repository
-            for repository in lock.repositories
-            if not isinstance(
-                config.services.get(repository.service),
-                RepositoryService,
-            )
+        services=(
+            *(
+                repository
+                for repository in lock.repositories
+                if not isinstance(
+                    config.services.get(repository.service),
+                    RepositoryService,
+                )
+            ),
+            *(
+                source
+                for source in lock.service_sources
+                if (service := config.services.get(source.service)) is None
+                or service.server is None
+            ),
+        ),
+        git_servers=tuple(
+            server
+            for host in lock.git_servers
+            if (server := GitServer(host)) not in _git_servers(config)
         ),
         sources={
             slug: gone
@@ -159,6 +179,10 @@ def leftovers(config: Config, lock: Lock) -> Leftovers:
     )
 
 
+def _git_servers(config: Config) -> set[PlaceSlug]:
+    return {end for sync in config.syncs.values() for end in source_ends(sync, config)}
+
+
 def prune(lock: Lock, left: Leftovers) -> Lock:
     """Return *lock* without what is *left* over."""
     for slug, gone in left.sources.items():
@@ -167,7 +191,7 @@ def prune(lock: Lock, left: Leftovers) -> Lock:
         lock = lock.with_sources(slug, kept)
     return lock.without(
         left.volumes,
-        [*left.endpoints, *left.folders, *left.repositories],
+        [*left.endpoints, *left.folders, *left.services, *left.git_servers],
     )
 
 
@@ -177,6 +201,8 @@ class ChangeKind(StrEnum):
     ADDED = auto()
     ACCEPTED = auto()
     """It gets another id, as a person named it."""
+    MOVED = auto()
+    """It gets another address, and keeps its id, as a person named it."""
     SOURCES_ADDED = auto()
     SOURCES_ACCEPTED = auto()
     """It becomes the copy of something else, as a person named its sync."""
@@ -235,12 +261,15 @@ def update(
     looks: Sequence[VolumeLook],
     scope: Scope,
     services: Sequence[ServiceLook] = (),
+    *,
+    answered: Collection[SyncSlug] = (),
 ) -> LockUpdate:
     """
     Return *lock* with what was found on drives and services, without the conflicts.
 
     What *scope* names is accepted as it is, unless it is a mistake in the config. What
-    is on a drive that is away keeps its entry.
+    is on a drive that is away keeps its entry. The git server of a sync is only
+    recorded once it *answered*, as its address may be wrong.
     """
     result = LockUpdate(lock)
     for look in looks:
@@ -258,15 +287,54 @@ def update(
         *scope.endpoints,
         *(destination_end(sync, config) for sync in scope.service_syncs),
     }
+    unnamed = [
+        end
+        for sync in scope.syncs
+        if destination_end(sync, config) in destinations - refused
+        for end in source_ends(sync, config)
+        if isinstance(end, Commands)
+        or (isinstance(end, GitServer) and sync.slug in answered)
+    ]
+    result = replace(result, lock=_with_unnamed(result.lock, unnamed))
     for slug, current in sources_of(config, result.lock).items():
         if slug in destinations - refused and result.lock.end(slug) is not None:
             result = _with_sources(result, slug, current, scope)
     return result
 
 
+def _with_unnamed(lock: Lock, ends: Collection[GitServer | Commands]) -> Lock:
+    """Return *lock* with an id for each of *ends*, which its destination then shows."""
+    for end in ends:
+        if lock.end(end) is None:
+            lock = lock.with_end(end, uuid4())
+    return lock
+
+
+def _with_address(result: LockUpdate, look: AddressLook, scope: Scope) -> LockUpdate:
+    locked = result.lock.end(look.end)
+    if locked is None:
+        kind, place_id = ChangeKind.ADDED, uuid4()
+    elif locked.address == look.address:
+        return result
+    elif look.sync_slug in scope.named_syncs or look.service in scope.named_services:
+        kind, place_id = ChangeKind.MOVED, locked.id
+    else:
+        return replace(result, services=(*result.services, look))
+    return replace(
+        result,
+        lock=result.lock.with_end(look.end, place_id, look.address),
+        changes=(*result.changes, LockChange(kind, look.end)),
+    )
+
+
 def _with_service(result: LockUpdate, look: ServiceLook, scope: Scope) -> LockUpdate:
+    if isinstance(look, AddressLook):
+        return _with_address(result, look, scope)
     found_id, locked_id = look.found.found_id, _id_of(result.lock, look)
-    is_named = look.sync_slug in scope.named_syncs
+    is_named = look.sync_slug in scope.named_syncs or (
+        # A service can have many cloud folders, but is one repository.
+        isinstance(look, RepositoryLook) and look.end.service in scope.named_services
+    )
     match look.found.status:
         case _ if look.is_mistake or found_id is None:
             return replace(result, services=(*result.services, look))
@@ -286,7 +354,10 @@ def _with_service(result: LockUpdate, look: ServiceLook, scope: Scope) -> LockUp
     )
 
 
-def _id_of(lock: Lock, look: ServiceLook) -> UUID | RepositoryId | None:
+def _id_of(
+    lock: Lock,
+    look: FolderLook | RepositoryLook,
+) -> UUID | RepositoryId | None:
     """Return what *lock* has to compare with what *look* found."""
     match look:
         case RepositoryLook(end=end):
@@ -297,7 +368,7 @@ def _id_of(lock: Lock, look: ServiceLook) -> UUID | RepositoryId | None:
             return place.id if place is not None else None
 
 
-def _with_id(lock: Lock, look: ServiceLook) -> Lock:
+def _with_id(lock: Lock, look: FolderLook | RepositoryLook) -> Lock:
     match look:
         case RepositoryLook(end=end, found=found) if found.found_id is not None:
             # Two services can have one repository, which is then one place.
@@ -381,7 +452,15 @@ def _with_sources(
 def source_names(lock: Lock, ids: Collection[UUID]) -> Iterator[str]:
     """Yield the names that *lock* has for *ids*, or the id of one that has none."""
     names = {
-        **{place.id: str(folder) for folder, place in lock.cloud_folders.items()},
+        **{
+            place.id: str(end)
+            for end, place in (
+                *lock.cloud_folders.items(),
+                *lock.service_sources.items(),
+                *((GitServer(h), place) for h, place in lock.git_servers.items()),
+                *([(Commands(), lock.commands)] if lock.commands is not None else []),
+            )
+        },
         **{place.id: str(slug) for slug, place in lock.sync_endpoints.items()},
     }
     for place_id in ids:
@@ -405,6 +484,7 @@ def forgotten(before: Lock, after: Lock) -> Forgotten:
             for s, p in before.sync_endpoints.items()
         ),
         *((str(f), p, after.end(f)) for f, p in before.cloud_folders.items()),
+        *((str(s), p, after.end(s)) for s, p in before.service_sources.items()),
     ]
     repositories = [
         (str(r), (p.repository_id, p.sources), after.repositories.get(r))

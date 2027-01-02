@@ -999,6 +999,13 @@ class Config(ConfigModel):
                     ConfigValidationErrorKind.RCLONE_SHARES_NO_FOLDER,
                     sync=sync.slug,
                 )
+            service = self.service_of(sync, RcloneService)
+            if service.read_only and is_export:
+                yield config_error(
+                    ConfigValidationErrorKind.RCLONE_READ_ONLY,
+                    sync=sync.slug,
+                    service=service.slug,
+                )
 
     def _is_rclone_export(self, slug: SyncSlug) -> bool:
         sync = self.syncs.get(slug)

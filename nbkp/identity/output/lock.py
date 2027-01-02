@@ -27,6 +27,7 @@ from nbkp.identity.output.services import service_conflicts, unshareable_with
 from nbkp.identity.places import PlaceStatus
 from nbkp.lockfile import LOCK_FILE
 from nbkp.policy import Severity
+from nbkp.syncengine.service import ServiceState
 
 
 def format_lock_result(
@@ -67,9 +68,11 @@ def format_lock_result(
 
 def _service_line(service: ServiceResult, result: LockResult) -> Text:
     look, slug = service.look, service.sync_slug
-    if look is None:
+    if service.answer.state is not ServiceState.READY:
         severity = Severity.ERROR if service.is_refused else Severity.WARNING
         return line(severity, f"{slug}: {_unanswered(service)}")
+    elif look is None:
+        return line(Severity.OK, f"{slug}: it answers")
     conflicts = [c for c in result.update.services if c.sync_slug == slug]
     if conflicts:
         return line(Severity.ERROR, "; ".join(service_conflicts(conflicts)))
@@ -124,6 +127,8 @@ def _change(change: LockChange) -> str:
             return f"{what}: new"
         case ChangeKind.ACCEPTED:
             return f"{what}: another one than before, accepted"
+        case ChangeKind.MOVED:
+            return f"{what}: at another address than before, accepted"
         case ChangeKind.SOURCES_ADDED:
             return f"{what}: a copy of {', '.join(change.sources)}"
         case ChangeKind.SOURCES_ACCEPTED:
@@ -165,7 +170,7 @@ def source_conflict(conflict: SourceConflict) -> str:
 
 def _end(result: LockResult, request: LockRequest) -> str:
     left = "" if result.is_done else " See above what is left."
-    if not result.looks:
+    if not (result.looks or result.services):
         return "The config has no volumes."
     if not (result.update.changes or request.is_reset):
         return f"{request.lock_file} has nothing to add.{left}"
@@ -203,7 +208,11 @@ def lock_json(result: LockResult, request: LockRequest) -> dict[str, object]:
                 "sync": service.sync_slug,
                 "status": look.found.status if look is not None else None,
                 "name": str(look.end) if look is not None else None,
-                "detail": _unanswered(service) if look is None else None,
+                "detail": (
+                    _unanswered(service)
+                    if service.answer.state is not ServiceState.READY
+                    else None
+                ),
                 "cannot_share_with": unshareable_with(look),
             }
             for service in result.services
@@ -257,11 +266,8 @@ def _named(left: Leftovers) -> str:
                 else []
             ),
             *([f"cloud folders {_listed(left.folders)}"] if left.folders else []),
-            *(
-                [f"repositories {_listed(left.repositories)}"]
-                if left.repositories
-                else []
-            ),
+            *([f"services {_listed(left.services)}"] if left.services else []),
+            *([_listed(left.git_servers)] if left.git_servers else []),
             *(
                 [
                     f"sources of {_listed(left.sources)} that no sync copies there",
@@ -280,7 +286,8 @@ def leftovers_json(left: Leftovers, *, dry_run: bool = False) -> dict[str, objec
         "volumes": list(left.volumes),
         "sync_endpoints": list(left.endpoints),
         "cloud_folders": [str(folder) for folder in left.folders],
-        "repositories": [str(repository) for repository in left.repositories],
+        "services": [str(service) for service in left.services],
+        "git_servers": [server.host for server in left.git_servers],
         "sources": {
             str(slug): [str(place_id) for place_id in gone]
             for slug, gone in left.sources.items()

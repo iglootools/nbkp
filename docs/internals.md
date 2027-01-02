@@ -2037,14 +2037,9 @@ says what to run.
 
 #### Not in Place Yet
 
-Volumes, sync endpoints, cloud folders and repositories work as described here.
-These parts are decided and not written:
-
-- **A source that only has an address,** such as a database, has no id.
-- **An import from a folder that nbkp cannot write to** has no other way yet,
-  and so does not run.
-- **Neither command shows the model, the size and the labels of a drive.** See
-  `disks status` for those.
+All of it works as described here, but for one part that is decided and not
+written: neither command shows the model, the size and the labels of a drive.
+See `disks status` for those.
 
 #### The Ids
 
@@ -2097,6 +2092,14 @@ services:
     repository-id: 90af9a3fe75d0c1f7b2e4a6c8d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a
     sources:
       - 7f3a1b2c-5d4e-4f60-9a8b-0c1d2e3f4a5b
+  shop-db: # nbkp made up the id, as it cannot write there
+    id: 4b6d8f02-3c5e-4a7b-8d9f-0e1a2b3c4d5f
+    address: db.example.com:5432
+git-servers:
+  git.example.com:
+    id: 6e8fa0b2-5d7c-4b9e-a1f3-2c4d6e8fa0b2
+commands: # one for all of them
+  id: 8f0a1b2c-7e6d-4c5b-b3a4-19283746af5e
 ```
 
 - **The name of the config is the key,** so nbkp knows which id a name should
@@ -2308,21 +2311,34 @@ file belongs to another config.
   `id`, and `repository-id` to compare. `check.sh` prints the latter with the
   first answer of the repository, so nothing more is asked.
   - **`init` has nothing to do there.** A `repository-id` that the lock does not
-    have is added. Another one is a conflict, which `lock --sync` accepts. The
-    `id` stays, as it is still what the name of the config is for.
+    have is added. Another one is a conflict, which `lock --service` or `--sync`
+    accepts. The `id` stays, as it is still what the name of the config is for.
   - **One on a volume is in a sync endpoint,** which has its own id too, and the
     sources. So the entry of the service only has the two ids.
   - **Two services can have one repository,** and then the same `id`. A backup
     only adds to it, so this is no mistake.
-- **Where nothing can be written,** such as a database, a git server or a
-  read-only folder, nbkp makes up the id, and the lock has it next to the
-  address. An address never has a user name or a password.
-- **Another address is a conflict.** `lock --service` accepts it, and the id
-  stays: it is the same source, elsewhere. A source that is really another one
-  gets another name.
+- **Where nothing can be written,** nbkp makes up the id, and the lock has it
+  next to the address (`AddressLook`): for a database server or a forge
+  (`ServiceSource`), and for a folder on a service that is `read-only`. An
+  address never has a user name or a password.
+  - **It is added once the service answered,** as an address that never did may
+    be a mistake.
+  - **Another address is a conflict.** `lock --service` or `--sync` accepts it,
+    and the id stays: it is the same source, elsewhere. A source that is really
+    another one gets another name.
+  - **A service that gets another name** loses the id with `--prune`, as nothing
+    there holds it. Its copies then conflict, and `--sync` accepts them.
+- **A git server** has no name in the config, so its host is its name
+  (`GitServer`), whether the URLs are for HTTPS or SSH. A sync can have several,
+  and each is a source of its destination. With another host, it is another
+  source, which `--sync` accepts.
+- **The commands without a source** have one id together (`Commands`), as nbkp
+  does not know what they fetch. It is there to tell them from other sources.
 
 #### What It Does Not Notice
 
+- **Another source behind the same address,** as its id is only in the lock.
+- **Two commands without a source that swap their destinations.**
 - **A clone of a whole disk,** sentinels included. With a `mount`, two drives
   with one UUID in one host are refused.
 - **A wrong filter or `source-subdir`,** and a source that lost its files. The

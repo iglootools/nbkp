@@ -207,6 +207,7 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
         Kind.RCLONE_SHARES_NO_FOLDER: (
             "`unsafe-share-folder-with` is for an export, and names other ones"
         ),
+        Kind.RCLONE_READ_ONLY: "No sync writes to a service that is `read-only`",
         Kind.INVALID_RCLONE_PATH: (
             "A path has no `.` or `..` segment, and no character that cannot be shown"
         ),

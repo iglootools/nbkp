@@ -956,7 +956,7 @@ bucket of Backblaze B2, or of any storage with an S3 API:
 The first run records the id of the repository in `nbkp.lock`. nbkp then backs
 up to no other one, so an address that leads elsewhere stops the sync. If you
 replace the repository, accept the new one with
-`nbkp lock --sync docs-to-cloud`.
+`nbkp lock --service docs-cloud`.
 
 **With B2, use its S3 API as above**, as restic recommends, rather than an
 address that starts with `b2:`. What restic deletes there is only hidden: set
@@ -1832,6 +1832,7 @@ the syncs would do:
 | What is there | What to do |
 |---|---|
 | a drive, a folder or a repository with another id than in the lock | Mount the right drive, or correct the config. If it is meant, `nbkp lock --volume <volume>` or `--sync <sync>` |
+| a database, a forge or a read-only cloud folder at another address than in the lock | Correct the config. If it moved and has the same data, `nbkp lock --service <service>`. If it is another one, give it another name |
 | a destination that would become the copy of something else | Correct the config. If it is meant, `nbkp lock --sync <sync>` |
 | a drive or a folder without an id | [`nbkp init`](#what-has-to-be-named) |
 | another volume or folder of the config, by its id | Correct the config, as two paths may be swapped. If it is a copy of the other one, delete its `.nbkp-*` files. No option accepts it |
@@ -1850,8 +1851,8 @@ copies too, with `nbkp lock --sync <sync>`.
 #### When you rename or remove something
 
 The lock has nothing that the config does not have. So after you rename or
-remove a volume or a sync endpoint, `nbkp run`, `nbkp preflight check` and
-`nbkp lock` stop, until you remove what is left over:
+remove a volume, a sync endpoint or a service, `nbkp run`,
+`nbkp preflight check` and `nbkp lock` stop, until you remove what is left over:
 
 ```bash
 nbkp lock --prune --dry-run    # shows what is not in the config any more
@@ -1860,6 +1861,9 @@ nbkp lock --prune              # removes it, and needs no drive
 
 The next run adds the new name. A folder keeps its id when it is renamed in the
 config. Renaming a sync changes nothing in the lock.
+
+A database, a forge and a git server hold no id, so a new name or host is a new
+source. Accept it for each of its syncs, with `nbkp lock --sync <sync>`.
 
 ⚠️ **`nbkp lock --reset` starts from an empty lock,** and is for exceptional
 cases, such as a lock that is for another config. It also forgets the drives
@@ -1894,6 +1898,11 @@ nbkp init --sync photos-to-cloud
 
 The lock has each folder under its service and its `path`. After you change a
 `path`, `nbkp lock --prune` removes the former one.
+
+**To copy from a folder that you cannot write to,** such as one that somebody
+shared with you, add `read-only: true` to the service. nbkp then writes no id
+there, and knows the folder by its address. It refuses a config where a sync
+writes to that service.
 
 ### Mount-point models: fstab × crypttab
 

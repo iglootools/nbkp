@@ -777,6 +777,7 @@ services:
 | `credential-id` | string | `null` | Id that the password of rclone's configuration has in the `credential-provider`. Without it, rclone must be able to open its configuration by itself |
 | `remote` | string | **required** | Name of the remote, as `rclone listremotes` shows it, without `:` |
 | `config-file` | string | `null` | Path of the rclone configuration that has the remote, on the host that runs the sync, such as `~/.config/nbkp/rclone.conf`. Without it, the one that rclone uses by itself |
+| `read-only` | boolean | `false` | Whether nbkp can only read there, and so not give an id to the folders that syncs copy from. It then knows them by their address, and no sync may write there |
 | `send-config-file` | boolean | `false` | Whether `config-file` is on the machine that runs nbkp, which then sends a remote host a copy for each use, deleted afterwards. The file must be encrypted, so this takes a `credential-id`, and no remote in it may [renew its sign-in](#which-rclone-configurations-can-be-sent) |
 
 ```yaml
@@ -868,6 +869,7 @@ sync fails before anything runs. Two exports can have the same folder when
 [no file passes the filters of both](domain.md#two-syncs-in-one-folder).
 `nbkp init` gives the id, and
 [asks first when an export would delete files](usage.md#the-folders-on-cloud-storage).
+A service that is `read-only` needs none: `nbkp.lock` has the address of its folders.
 
 **A remote may be on the WebDAV server of [MEGAcmd](https://github.com/meganz/MEGAcmd),**
 which reaches MEGA. nbkp recognizes it by its answers. When MEGAcmd does not answer, or
@@ -1828,6 +1830,7 @@ Each failure nbkp reports itself carries a stable error code:
 | `rclone-send-incomplete` | `send-config-file` comes with a `config-file` and a `credential-id` |
 | `rclone-shared-path` | No export writes to a folder below that of another |
 | `rclone-shares-no-folder` | `unsafe-share-folder-with` is for an export, and names other ones |
+| `rclone-read-only` | No sync writes to a service that is `read-only` |
 | `invalid-rclone-path` | A path has no `.` or `..` segment, and no character that cannot be shown |
 | `invalid-rclone-option` | An option is `--name` or `--name=value` |
 | `reserved-rclone-option` | No option is one that nbkp sets, or that could delete what nbkp needs |

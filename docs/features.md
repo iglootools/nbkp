@@ -476,7 +476,8 @@ doesn't:
   - `init` shows what it finds, and gives the right ones an id. It writes
     nothing to a drive that is not the one of the config, and has you name what
     it cannot be sure of. It creates the folders and the snapshot layout too.
-  - The folders that rclone syncs use on cloud storage have one as well.
+  - The folders that rclone syncs use on cloud storage have one as well. A
+    database, a forge or a git server is known by its address.
   - `run` records the ids beside the config, in `nbkp.lock`, with what each
     destination is a copy of, and stops the syncs for which one differs.
   - `lock` does so without a backup, and accepts another drive, folder or source

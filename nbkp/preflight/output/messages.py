@@ -139,7 +139,7 @@ _SYNC: dict[SyncErrorKind, str] = {
     SyncErrorKind.CREDENTIAL_UNAVAILABLE: "a credential could not be retrieved",
     SyncErrorKind.SERVICE_REFUSED: "the service it talks to refuses access",
     SyncErrorKind.SERVICE_ID_CONFLICT: (
-        f"the id at its service is missing, or not the one of {LOCK_FILE}"
+        f"what it has on its service is not what {LOCK_FILE} has"
     ),
     SyncErrorKind.SERVICE_SOURCE_CONFLICT: (
         f"{LOCK_FILE} has its destination as the copy of another source"

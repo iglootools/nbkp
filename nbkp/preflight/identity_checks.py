@@ -5,7 +5,7 @@ Whether the places that the syncs use are those of the lock, as errors of prefli
 the volumes and sync endpoints here, which stop the syncs that use these and no other.
 """
 
-from nbkp.config import SyncConfig
+from nbkp.config import SyncConfig, SyncSlug
 from nbkp.identity.findings import IdentityFindings, VolumeProblem, volume_problem
 from nbkp.identity.lock_update import update
 from nbkp.identity.look import (
@@ -23,7 +23,7 @@ from nbkp.preflight.status.endpoint import (
 )
 from nbkp.preflight.status.ssh import SshEndpointDiagnostics, SshEndpointStatus
 from nbkp.preflight.status.volume import VolumeErrorKind, VolumeStatus
-from nbkp.syncengine.service import ServiceAnswer
+from nbkp.syncengine.service import ServiceAnswer, ServiceState
 
 
 class IdentityChecks:
@@ -39,6 +39,7 @@ class IdentityChecks:
         self._dry_run = dry_run
         self._looks: list[VolumeLook] = []
         self._services: list[ServiceLook] = []
+        self._answered: list[SyncSlug] = []
 
     def identified(self, status: VolumeStatus) -> VolumeStatus:
         """Return *status* with the errors of its id, if the volume is there."""
@@ -62,6 +63,8 @@ class IdentityChecks:
         answer: ServiceAnswer,
     ) -> ServiceLook | None:
         """Return what *sync* has on its service, if that one said it in *answer*."""
+        if answer.state is ServiceState.READY:
+            self._answered.append(sync.slug)
         look = tell_service(
             sync,
             answer,
@@ -82,7 +85,14 @@ class IdentityChecks:
         )
         return IdentityFindings(
             tuple(self._looks),
-            update(config, lock, self._looks, scope, self._services),
+            update(
+                config,
+                lock,
+                self._looks,
+                scope,
+                self._services,
+                answered=self._answered,
+            ),
         )
 
 

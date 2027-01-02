@@ -62,6 +62,15 @@ class BaseService(ConfigModel):
         """Return where else the secret may be, ``None`` for nowhere."""
         return None
 
+    @property
+    def server(self) -> str | None:
+        """
+        Return where its server is, for one that only its address tells from another.
+
+        It never has a user name or a password.
+        """
+        return None
+
 
 ForgeKind = Literal["github", "gitlab", "forgejo"]
 """The forges nbkp reads from, as the `type` of a service names them."""
@@ -94,6 +103,11 @@ class ForgeService(BaseService):
     def host(self) -> str:
         """Return the host of the server's address, in lower case."""
         return (urlsplit(self.url).hostname or "").lower()
+
+    @property
+    @override
+    def server(self) -> str:
+        return urlsplit(self.url).netloc.lower()
 
     @property
     def has_nested_owners(self) -> bool:
@@ -210,6 +224,14 @@ class RcloneService(BaseService):
             "Path of the rclone configuration that has the remote, on the host that"
             " runs the sync, such as `~/.config/nbkp/rclone.conf`. Without it, the one"
             " that rclone uses by itself"
+        ),
+    )
+    read_only: bool = Field(
+        default=False,
+        description=(
+            "Whether nbkp can only read there, and so not give an id to the folders"
+            " that syncs copy from. It then knows them by their address, and no sync"
+            " may write there"
         ),
     )
     send_config_file: bool = Field(
@@ -444,8 +466,13 @@ class DatabaseService(BaseService):
     def address(self) -> str:
         """Return where the server is, for display."""
         user = f"{self.user}@" if self.user is not None else ""
+        return f"{user}{self.server}"
+
+    @property
+    @override
+    def server(self) -> str:
         port = f":{self.port}" if self.port is not None else ""
-        return f"{user}{self.host or 'localhost'}{port}"
+        return f"{self.host or 'localhost'}{port}"
 
 
 Service = Annotated[
